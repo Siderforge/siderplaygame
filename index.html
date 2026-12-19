@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>협동 디펜스</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, 'Malgun Gothic', sans-serif; background: #1b1f2a; color: #eee; }
+  button { font: inherit; cursor: pointer; border: 0; border-radius: 8px; padding: 8px 12px; background: #3d4a66; color: #fff; }
+  button:hover:not(:disabled) { background: #52618a; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: #2e7d32; } button.primary:hover { background: #388e3c; }
+  input { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid #445; background: #0f121a; color: #fff; }
+  #lobby { max-width: 380px; margin: 10vh auto; padding: 28px; background: #252b3a; border-radius: 16px; text-align: center; }
+  #lobby h1 { margin: 0 0 6px; } #lobby p { color: #9aa; margin: 0 0 20px; }
+  #lobby .row { display: flex; gap: 8px; margin-top: 10px; } #lobby .row > * { flex: 1; }
+  #codeInput { text-transform: uppercase; letter-spacing: 4px; text-align: center; }
+  #err { color: #ff8a80; min-height: 1.4em; margin-top: 12px; }
+  #game { display: none; padding: 12px; gap: 12px; justify-content: center; align-items: flex-start; flex-wrap: wrap; }
+  #board { position: relative; }
+  canvas { display: block; background: #2f5d34; border-radius: 10px; max-width: calc(100vw - 24px); height: auto; }
+  #overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(0,0,0,.55); border-radius: 10px; gap: 12px; text-align: center; }
+  #overlay .big { font-size: 28px; font-weight: 700; }
+  #side { width: 290px; display: flex; flex-direction: column; gap: 10px; }
+  .card { background: #252b3a; border-radius: 12px; padding: 12px; }
+  .card h3 { margin: 0 0 8px; font-size: 14px; color: #9ab; font-weight: 600; }
+  #roomCode { font-size: 26px; letter-spacing: 6px; font-weight: 700; color: #ffd740; }
+  .stats { display: flex; justify-content: space-between; font-size: 18px; margin-top: 6px; }
+  .towers { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .towers button { text-align: left; font-size: 13px; padding: 8px; border: 2px solid transparent; }
+  .towers button.sel { border-color: #ffd740; }
+  .towers .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; }
+  .player { display: flex; align-items: center; gap: 6px; padding: 3px 0; font-size: 14px; }
+  .player .sw { width: 12px; height: 12px; border-radius: 3px; }
+  .player .gold { margin-left: auto; color: #ffd740; }
+  .player button { padding: 2px 6px; font-size: 12px; }
+  #chatLog { height: 140px; overflow-y: auto; font-size: 13px; line-height: 1.45; margin-bottom: 6px; }
+  #chatForm { display: flex; gap: 6px; } #chatForm input { flex: 1; min-width: 0; padding: 6px 8px; }
+  #selPanel .btns { display: flex; gap: 6px; margin-top: 8px; } #selPanel .btns button { flex: 1; }
+  .hint { font-size: 12px; color: #8a93a6; line-height: 1.5; }
+  #toast { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); background: #c62828; padding: 8px 16px; border-radius: 8px; display: none; }
+</style>
+</head>
+<body>
+
+<div id="lobby">
+  <h1>🏰 협동 디펜스</h1>
+  <p>친구들과 같이 성을 지켜요</p>
+  <input id="nameInput" placeholder="닉네임" maxlength="12" style="width:100%">
+  <div class="row"><button class="primary" id="createBtn">방 만들기</button></div>
+  <div class="row"><input id="codeInput" placeholder="방 코드" maxlength="4"><button id="joinBtn">코드로 참여</button></div>
+  <div id="err"></div>
+</div>
+
+<div id="game">
+  <div id="board">
+    <canvas id="cv"></canvas>
+    <div id="overlay"></div>
+  </div>
+  <div id="side">
+    <div class="card">
+      <h3>방 코드 (친구에게 알려 주세요)</h3>
+      <div id="roomCode"></div>
+      <div class="stats"><span>❤️ <b id="lives">20</b></span><span>🌊 웨이브 <b id="wave">0</b></span><span>💰 <b id="gold">0</b></span></div>
+      <button id="waveBtn" style="width:100%;margin-top:10px">다음 웨이브 시작</button>
+    </div>
+    <div class="card">
+      <h3>타워 짓기 (숫자키 1~4)</h3>
+      <div class="towers" id="towerBtns"></div>
+    </div>
+    <div class="card" id="selPanel" style="display:none"></div>
+    <div class="card"><h3>플레이어</h3><div id="players"></div></div>
+    <div class="card">
+      <h3>채팅</h3>
+      <div id="chatLog"></div>
+      <form id="chatForm"><input id="chatInput" placeholder="메시지 입력 (Enter)" maxlength="120"><button>전송</button></form>
+    </div>
+    <div class="hint">빈 칸을 클릭하면 선택한 타워를 지어요. 내 타워를 클릭하면 업그레이드/판매할 수 있어요. 마우스 오른쪽 클릭이나 Esc로 선택을 취소해요. 골드 옆 🎁 버튼으로 친구에게 골드 50을 보낼 수 있어요. 방장은 게임 중에 이 창을 닫지 마세요.</div>
+  </div>
+</div>
+<div id="toast"></div>
+
+<script src="peerjs.min.js"></script>
+<script src="game.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const CELL = 40;
+let ws, myId, map, TDEF, MAXLV, state = null, prevEnemies = new Map(), lastStateAt = 0;
+let buildType = 'arrow', selTowerId = null, hover = null;
+
+$('nameInput').value = localStorage.getItem('td-name') || '';
+const urlCode = new URLSearchParams(location.search).get('code');
+if (urlCode) $('codeInput').value = urlCode;
+
+// ---------- 접속 (서버 없이 PeerJS로 브라우저끼리 연결) ----------
+// 방장 브라우저가 게임을 계산하고, 친구들은 방장에게 직접 연결해요.
+const qs = new URLSearchParams(location.search);
+const PEER_OPTS = qs.get('peerhost') ? { host: qs.get('peerhost').split(':')[0], port: +qs.get('peerhost').split(':')[1], path: '/', secure: false } : {};
+const peerId = (code) => 'coopdef-room-' + code.toLowerCase();
+let peer, conn, isHost = false, localMe, localLink;
+let send = () => {};
+
+function playerName() {
+  const name = $('nameInput').value.trim() || '플레이어';
+  localStorage.setItem('td-name', name);
+  return name;
+}
+function setBusy(b, text) { $('createBtn').disabled = $('joinBtn').disabled = b; $('err').textContent = text || ''; }
+
+function hostGame(tries = 0) {
+  setBusy(true, '방을 만드는 중…');
+  const code = Game.makeCode();
+  peer = new Peer(peerId(code), PEER_OPTS);
+  peer.on('error', (e) => {
+    if (e.type === 'unavailable-id' && tries < 5) { peer.destroy(); return hostGame(tries + 1); }
+    if (!myId) setBusy(false, '연결 서버에 접속하지 못했어요. 잠시 후 다시 시도해 주세요. (' + e.type + ')');
+  });
+  peer.on('open', () => {
+    isHost = true;
+    const room = Game.newRoom(code);
+    localLink = { send: (m) => onMsg(m) };
+    localMe = { id: Game.nextPlayerId(), ws: localLink, room: null };
+    send = (m) => Game.handle(localLink, localMe, m);
+    Game.handle(localLink, localMe, { t: 'join', code, name: playerName() });
+
+    // 게임 루프: 탭이 잠깐 느려져도 밀린 시간만큼 따라잡아요
+    let last = performance.now(), acc = 0;
+    setInterval(() => {
+      const now = performance.now(); acc += Math.min(now - last, 2000); last = now;
+      let steps = 0;
+      while (acc >= Game.TICK) { Game.update(room, Game.TICK / 1000); acc -= Game.TICK; steps++; }
+      if (!steps) return;
+      const snap = Game.snapshot(room);
+      for (const p of room.players.values()) p.ws.send(snap);
+    }, Game.TICK);
+
+    peer.on('connection', (c) => {
+      const link = { send: (m) => c.open && c.send(m) };
+      const pm = { id: Game.nextPlayerId(), ws: link, room: null };
+      c.on('data', (d) => d && typeof d === 'object' && Game.handle(link, pm, d));
+      c.on('close', () => Game.leave(pm));
+      c.on('error', () => Game.leave(pm));
+    });
+  });
+}
+
+function joinGame(code) {
+  setBusy(true, '방에 들어가는 중…');
+  peer = new Peer(PEER_OPTS);
+  peer.on('error', (e) => {
+    if (myId) return;
+    setBusy(false, e.type === 'peer-unavailable' ? '그 코드의 방이 없어요.' : '연결하지 못했어요. (' + e.type + ')');
+    peer.destroy();
+  });
+  peer.on('open', () => {
+    conn = peer.connect(peerId(code), { serialization: 'json', reliable: true });
+    send = (m) => conn.open && conn.send(m);
+    conn.on('open', () => send({ t: 'join', code, name: playerName() }));
+    conn.on('data', onMsg);
+    conn.on('close', () => { if (myId) toast('방장과 연결이 끊겼어요. 방장이 나가면 게임이 끝나요.', 999999); });
+  });
+  setTimeout(() => { if (!myId && peer && !peer.destroyed) { setBusy(false, '응답이 없어요. 코드를 확인하거나 다시 시도해 주세요.'); peer.destroy(); } }, 15000);
+}
+
+$('createBtn').onclick = () => hostGame();
+$('joinBtn').onclick = () => {
+  const code = $('codeInput').value.trim().toUpperCase();
+  if (code.length !== 4) return ($('err').textContent = '4자리 방 코드를 입력해 주세요.');
+  joinGame(code);
+};
+$('codeInput').onkeydown = (e) => e.key === 'Enter' && $('joinBtn').click();
+
+function toast(text, ms = 1800) {
+  const t = $('toast'); t.textContent = text; t.style.display = 'block';
+  clearTimeout(toast.h); toast.h = setTimeout(() => (t.style.display = 'none'), ms);
+}
+
+function onMsg(m) {
+  if (m.t === 'error') { if (!myId) $('err').textContent = m.text; else toast(m.text); if (!myId) { setBusy(false, m.text); if (peer) peer.destroy(); } return; }
+  if (m.t === 'joined') {
+    myId = m.you; map = m.map; TDEF = m.towers; MAXLV = m.maxLevel;
+    map.pathSet = new Set(map.path);
+    $('lobby').style.display = 'none'; $('game').style.display = 'flex';
+    $('roomCode').textContent = m.code;
+    { const u = new URLSearchParams(location.search); u.set('code', m.code); history.replaceState(null, '', '?' + u); }
+    const cv = $('cv'); cv.width = map.cols * CELL; cv.height = map.rows * CELL;
+    buildTowerButtons();
+    m.chat.forEach(addChat);
+    requestAnimationFrame(draw);
+    return;
+  }
+  if (m.t === 'chat') return addChat(m);
+  if (m.t === 'state') {
+    prevEnemies = new Map((state ? state.enemies : []).map((e) => [e.id, e]));
+    state = m; lastStateAt = performance.now();
+    renderUI();
+  }
+}
+
+function buildTowerButtons() {
+  const box = $('towerBtns'); box.innerHTML = '';
+  Object.entries(TDEF).forEach(([key, d], i) => {
+    const b = document.createElement('button');
+    b.dataset.type = key;
+    b.innerHTML = `<span class="dot" style="background:${d.color}"></span>${i + 1}. ${d.name}<br><small>💰${d.cost} · 사거리 ${d.range}</small>`;
+    b.onclick = () => { buildType = key; selTowerId = null; renderUI(); };
+    box.appendChild(b);
+  });
+}
+
+function me() { return state && state.players.find((p) => p.id === myId); }
+
+function renderUI() {
+  if (!state) return;
+  const my = me();
+  $('lives').textContent = state.lives; $('wave').textContent = state.wave; $('gold').textContent = my ? my.gold : 0;
+  const wb = $('waveBtn');
+  wb.disabled = state.state !== 'playing' || state.waveActive;
+  wb.textContent = state.waveActive ? '웨이브 진행 중…' : state.state === 'playing' ? `다음 웨이브 시작 (자동 ${state.autoIn}초)` : '다음 웨이브 시작';
+  document.querySelectorAll('#towerBtns button').forEach((b) => {
+    b.classList.toggle('sel', b.dataset.type === buildType && !selTowerId);
+    b.disabled = !my || my.gold < TDEF[b.dataset.type].cost;
+  });
+
+  // 플레이어 목록
+  $('players').innerHTML = state.players.map((p) => `<div class="player"><span class="sw" style="background:${p.color}"></span>${esc(p.name)}${p.host ? ' 👑' : ''}${p.id === myId ? ' (나)' : ''}<span class="gold">💰${p.gold}</span>${p.id !== myId ? `<button data-give="${p.id}" title="골드 50 보내기">🎁</button>` : ''}</div>`).join('');
+
+  // 선택한 타워
+  const t = state.towers.find((t) => t.id === selTowerId);
+  const sp = $('selPanel');
+  if (!t) { selTowerId = null; sp.style.display = 'none'; }
+  else {
+    const d = TDEF[t.type], cost = Math.round(d.cost * 0.75 * t.level);
+    sp.style.display = 'block';
+    sp.innerHTML = `<h3>선택한 타워</h3><b>${d.name}</b> Lv.${t.level}` +
+      `<div class="btns"><button id="upBtn" ${t.level >= MAXLV || my.gold < cost ? 'disabled' : ''}>${t.level >= MAXLV ? '최대 레벨' : `업그레이드 💰${cost}`}</button><button id="sellBtn">판매</button></div>`;
+    $('upBtn').onclick = () => send({ t: 'upgrade', id: t.id });
+    $('sellBtn').onclick = () => { send({ t: 'sell', id: t.id }); selTowerId = null; };
+  }
+
+  // 오버레이 (대기실 / 게임 오버)
+  const ov = $('overlay');
+  const host = state.players.find((p) => p.host);
+  if (state.state === 'playing') ov.style.display = 'none';
+  else {
+    ov.style.display = 'flex';
+    const isHost = host && host.id === myId;
+    const title = state.state === 'over' ? `게임 오버 · 웨이브 ${state.wave}` : '친구를 기다리는 중';
+    const key = state.state + isHost + state.players.length;
+    if (ov.dataset.key !== key) {
+      ov.dataset.key = key;
+      ov.innerHTML = `<div class="big">${title}</div><div>방 코드 <b style="color:#ffd740;letter-spacing:3px">${$('roomCode').textContent}</b> · ${state.players.length}명 접속</div>` +
+        (isHost ? `<button class="primary" id="startBtn">${state.state === 'over' ? '다시 시작' : '게임 시작'}</button>` : `<div>방장(${esc(host ? host.name : '')})이 시작하길 기다려요</div>`);
+      if (isHost) $('startBtn').onclick = () => send({ t: 'start' });
+    }
+  }
+}
+$('players').onclick = (e) => { const id = e.target.dataset.give; if (id) send({ t: 'give', to: +id, amount: 50 }); };
+$('waveBtn').onclick = () => send({ t: 'nextWave' });
+
+function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function addChat(m) {
+  const log = $('chatLog'), div = document.createElement('div');
+  div.innerHTML = `<b style="color:${m.color || '#ffd740'}">${esc(m.name)}</b> ${esc(m.text)}`;
+  log.appendChild(div); log.scrollTop = log.scrollHeight;
+}
+$('chatForm').onsubmit = (e) => { e.preventDefault(); const v = $('chatInput').value.trim(); if (v) send({ t: 'chat', text: v }); $('chatInput').value = ''; };
+
+// ---------- 입력 ----------
+function cellFromEvent(e) {
+  const cv = $('cv'), r = cv.getBoundingClientRect();
+  return { cx: Math.floor((e.clientX - r.left) / r.width * map.cols), cy: Math.floor((e.clientY - r.top) / r.height * map.rows) };
+}
+$('cv').addEventListener('mousemove', (e) => (hover = cellFromEvent(e)));
+$('cv').addEventListener('mouseleave', () => (hover = null));
+$('cv').addEventListener('click', (e) => {
+  if (!state) return;
+  const { cx, cy } = cellFromEvent(e);
+  const t = state.towers.find((t) => t.cx === cx && t.cy === cy);
+  if (t) { selTowerId = t.owner === myId ? t.id : null; if (t.owner !== myId) toast('친구의 타워예요.'); renderUI(); return; }
+  selTowerId = null;
+  if (map.pathSet.has(cx + ',' + cy)) return;
+  send({ t: 'build', type: buildType, cx, cy });
+});
+$('cv').addEventListener('contextmenu', (e) => { e.preventDefault(); selTowerId = null; renderUI(); });
+document.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' || !TDEF) return;
+  const keys = Object.keys(TDEF), i = +e.key - 1;
+  if (keys[i]) { buildType = keys[i]; selTowerId = null; renderUI(); }
+  if (e.key === 'Escape') { selTowerId = null; renderUI(); }
+});
+
+// ---------- 그리기 ----------
+function draw() {
+  requestAnimationFrame(draw);
+  const cv = $('cv'), g = cv.getContext('2d');
+  g.clearRect(0, 0, cv.width, cv.height);
+
+  // 바닥 격자
+  for (let x = 0; x < map.cols; x++) for (let y = 0; y < map.rows; y++) {
+    g.fillStyle = map.pathSet.has(x + ',' + y) ? '#c8a96a' : (x + y) % 2 ? '#356b3a' : '#3a7440';
+    g.fillRect(x * CELL, y * CELL, CELL, CELL);
+  }
+  // 입구 / 성
+  const wp = map.waypoints, end = wp[wp.length - 1];
+  g.font = '26px serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('🏰', (end[0] - 1) * CELL, end[1] * CELL);
+  g.fillText('👹', 0.5 * CELL, wp[0][1] * CELL);
+
+  if (!state) return;
+  const ownerColor = Object.fromEntries(state.players.map((p) => [p.id, p.color]));
+
+  // 타워
+  for (const t of state.towers) {
+    const d = TDEF[t.type], x = t.cx * CELL, y = t.cy * CELL;
+    g.fillStyle = ownerColor[t.owner] || '#777';
+    g.fillRect(x + 3, y + 3, CELL - 6, CELL - 6);
+    g.fillStyle = d.color;
+    g.beginPath(); g.arc(x + CELL / 2, y + CELL / 2, 12, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#fff'; g.font = 'bold 11px sans-serif';
+    for (let i = 0; i < t.level; i++) g.fillText('★', x + 9 + i * 11, y + CELL - 8);
+    if (t.id === selTowerId) drawRange(g, t.cx, t.cy, d.range * (1 + 0.15 * (t.level - 1)), '#ffd740');
+  }
+
+  // 지을 위치 미리 보기
+  if (hover && !selTowerId && state.state === 'playing') {
+    const blocked = map.pathSet.has(hover.cx + ',' + hover.cy) || state.towers.some((t) => t.cx === hover.cx && t.cy === hover.cy);
+    g.fillStyle = blocked ? 'rgba(255,0,0,.3)' : 'rgba(255,255,255,.3)';
+    g.fillRect(hover.cx * CELL, hover.cy * CELL, CELL, CELL);
+    if (!blocked) drawRange(g, hover.cx, hover.cy, TDEF[buildType].range, '#fff');
+  }
+
+  // 적 (서버 업데이트 사이를 부드럽게 보간)
+  const k = Math.min(1, (performance.now() - lastStateAt) / 50);
+  for (const e of state.enemies) {
+    const p = prevEnemies.get(e.id) || e;
+    const ex = (p.x + (e.x - p.x) * k) * CELL, ey = (p.y + (e.y - p.y) * k) * CELL;
+    const size = { normal: .28, fast: .22, tank: .38, boss: .48 }[e.type] * CELL;
+    g.fillStyle = { normal: '#e53935', fast: '#fdd835', tank: '#6d4c41', boss: '#212121' }[e.type];
+    g.beginPath(); g.arc(ex, ey, size, 0, Math.PI * 2); g.fill();
+    if (e.slow) { g.strokeStyle = '#80d8ff'; g.lineWidth = 3; g.stroke(); }
+    g.fillStyle = '#000'; g.fillRect(ex - 14, ey - size - 8, 28, 4);
+    g.fillStyle = '#76ff03'; g.fillRect(ex - 14, ey - size - 8, 28 * Math.max(0, e.hp / e.maxHp), 4);
+  }
+
+  // 발사 효과
+  g.lineWidth = 2;
+  for (const s of state.shots) {
+    g.strokeStyle = s.c; g.beginPath();
+    g.moveTo(s.x1 * CELL, s.y1 * CELL); g.lineTo(s.x2 * CELL, s.y2 * CELL); g.stroke();
+  }
+}
+function drawRange(g, cx, cy, r, c) {
+  g.strokeStyle = c; g.lineWidth = 1.5; g.setLineDash([5, 5]);
+  g.beginPath(); g.arc((cx + .5) * CELL, (cy + .5) * CELL, r * CELL, 0, Math.PI * 2); g.stroke();
+  g.setLineDash([]);
+}
+</script>
+</body>
+</html>
