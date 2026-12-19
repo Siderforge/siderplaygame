@@ -14,7 +14,7 @@
   input { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid #445; background: #0f121a; color: #fff; }
   #lobby { max-width: 380px; margin: 10vh auto; padding: 28px; background: #252b3a; border-radius: 16px; text-align: center; }
   #lobby h1 { margin: 0 0 6px; } #lobby p { color: #9aa; margin: 0 0 20px; }
-  #lobby .row { display: flex; gap: 8px; margin-top: 10px; } #lobby .row > * { flex: 1; }
+  #lobby .row { display: flex; gap: 8px; margin-top: 10px; } #lobby .row > * { flex: 1; min-width: 0; }
   #codeInput { text-transform: uppercase; letter-spacing: 4px; text-align: center; }
   #err { color: #ff8a80; min-height: 1.4em; margin-top: 12px; }
   #game { display: none; padding: 12px; gap: 12px; justify-content: center; align-items: flex-start; flex-wrap: wrap; }
@@ -54,6 +54,19 @@
   .statline { font-size: 13px; color: #cfd8dc; margin-top: 4px; line-height: 1.6; }
   .statline .up { color: #69f0ae; }
   #nextWave { font-size: 12px; color: #9ab; margin-top: 8px; line-height: 1.5; }
+  @media (max-width: 860px) {
+    #game { padding: 6px; gap: 8px; }
+    #side { width: 100%; }
+    #lobby { margin: 4vh 10px; padding: 18px; }
+    .jobs { grid-template-columns: repeat(2, 1fr); }
+    #overlay .jobs { grid-template-columns: repeat(3, 1fr); }
+    #overlay .jobs small { display: none; }
+    #overlay .jobs button { padding: 4px; }
+    #overlay .jobs button .ic { font-size: 20px; }
+    #overlay .big { font-size: 20px; }
+    #overlay { font-size: 13px; }
+    #codeInput, #nameInput, #chatInput { font-size: 16px; } /* 아이폰 자동 확대 방지 */
+  }
   #toast { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); background: #c62828; padding: 8px 16px; border-radius: 8px; display: none; }
 </style>
 </head>
@@ -99,7 +112,7 @@
 <div id="toast"></div>
 
 <script src="peerjs.min.js?v=1.5.5"></script>
-<script src="game.js?v=4"></script>
+<script src="game.js?v=6"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const CELL = 40;
@@ -126,10 +139,7 @@ const urlCode = new URLSearchParams(location.search).get('code');
 if (urlCode) $('codeInput').value = urlCode;
 // 숫자만 남기기 (한글·공백·하이픈 등이 섞여도 괜찮게)
 const cleanCode = (v) => String(v).replace(/[^0-9]/g, '').slice(0, 4);
-// 한글 입력 조합 중에는 건드리지 않고, 조합이 끝난 뒤에만 숫자만 남겨요
-const tidyCode = (el) => { const c = cleanCode(el.value); if (c !== el.value) el.value = c; };
-$('codeInput').addEventListener('input', (e) => { if (!e.isComposing) tidyCode(e.target); });
-$('codeInput').addEventListener('compositionend', (e) => setTimeout(() => tidyCode(e.target), 0));
+// 입력 중에는 칸 값을 건드리지 않아요 (휴대폰 키보드가 입력을 지워 버리는 문제 방지). 참여할 때 숫자만 골라 써요.
 
 // ---------- 접속 (서버 없이 PeerJS로 브라우저끼리 연결) ----------
 // 방장 브라우저가 게임을 계산하고, 친구들은 방장에게 직접 연결해요.
@@ -207,7 +217,8 @@ $('joinBtn').onclick = () => {
   if (code.length !== 4) return ($('err').textContent = '숫자 4자리 방 코드를 입력해 주세요.');
   joinGame(code);
 };
-$('codeInput').onkeydown = (e) => e.key === 'Enter' && $('joinBtn').click();
+// 주의: on 핸들러가 false를 돌려주면 입력이 막혀요. 그래서 중괄호로 감싸요.
+$('codeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('joinBtn').click(); });
 
 function toast(text, ms = 1800) {
   const t = $('toast'); t.textContent = text; t.style.display = 'block';
