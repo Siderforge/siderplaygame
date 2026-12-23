@@ -10,15 +10,21 @@ import * as net from './net.js';
 
 const $ = (id) => document.getElementById(id), el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), r1 = (v) => Math.round(v * 100) / 100;
-const set = Object.assign({ name: '', char: 0, level: 1, target: 5, sens: 1, vol: .7, gfx: 0, fov: 74, auto: true, fps: false, pts: 0, own: [0], skin: [0, 0, 0, 0, 0, 0, 0, 0] }, (() => { try { return JSON.parse(localStorage.getItem('manjo')) || {}; } catch { return {}; } })());
+const set = Object.assign({ name: '', char: 0, level: 1, target: 5, sens: 1, vol: .7, gfx: 0, ctl: 0, fov: 74, auto: true, fps: false, pts: 0, own: [0], skin: [0, 0, 0, 0, 0, 0, 0, 0] }, (() => { try { return JSON.parse(localStorage.getItem('manjo')) || {}; } catch { return {}; } })());
 for (const w of WEAPONS) if (!set.own.includes(set.skin[w.id])) set.skin[w.id] = 0;
 const save = () => { try { localStorage.setItem('manjo', JSON.stringify(set)); } catch { /* 저장이 막힌 브라우저 */ } };
 
 // 휴대폰과 태블릿만 터치 조작을 쓴다. 터치가 되는 노트북은 컴퓨터로 본다
 const UA = navigator.userAgent, PHONE = navigator.userAgentData?.mobile || /Android|iPhone|iPad|iPod|Mobile/i.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
-let view, sim = null, S = newState(), link = null, role = 'none', myId = 0, screen = 'menu', ring = [], seq = 0, lastSeq = 0, peers = new Map(), outQ = [], dynKey = '', locked = false, free = false, touch = PHONE, buyOpen = false, sayT = 0;
+let view, sim = null, S = newState(), link = null, role = 'none', myId = 0, screen = 'menu', ring = [], seq = 0, lastSeq = 0, peers = new Map(), outQ = [], dynKey = '', locked = false, free = false, touch = false, buyOpen = false, sayT = 0;
 const L = { x: 36, y: 0, z: 30, vx: 0, vy: 0, vz: 0, ground: true, yaw: 0, pitch: 0, rp: 0, ry: 0, heat: 0, fireT: 0, burst: 0, ammo: {}, cur: 1, last: 1, prim: -1, sec: -1, tp: -1, rel: 0, relN: 0, zoom: 0, eye: EYE, flash: 0, flashL: 1, step: 0, specId: 0, deadT: 0, kbT: 0, hurt: 0 };
 const G = { w: innerWidth, h: innerHeight, rot: false }; // 화면 크기. 휴대폰을 세로로 들고 있으면 화면을 돌려 가로로 씀
+// 조작 방식: 0 자동, 1 컴퓨터, 2 모바일. 자동이어도 마우스나 키보드를 쓰는 순간 컴퓨터 조작으로 바꾼다
+let sawMouse = false; const wantTouch = () => (set.ctl === 2 ? true : set.ctl === 1 ? false : PHONE && !sawMouse);
+function useControls() { const t = wantTouch(); if (t === touch) return; touch = t; keys.clear(); mouse.l = mouse.r = false; if (touch) { $('click').hidden = true; document.exitPointerLock?.(); } else resetTouch(); layout(); if (!touch) needClick(); }
+addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && !sawMouse && (e.movementX || e.movementY)) { sawMouse = true; useControls(); } }, true);
+addEventListener('keydown', (e) => { if (!sawMouse && e.isTrusted && /^(Key|Arrow|Shift|Space|Tab)/.test(e.code) && screen === 'game') { sawMouse = true; useControls(); } }, true);
+addEventListener('touchstart', () => { if (PHONE && sawMouse) { sawMouse = false; useControls(); } }, { passive: true, capture: true });
 const steer = () => locked || free || touch;
 const keys = new Set(), mouse = { l: false, r: false, tap: false };
 const me = () => S.actors.find((a) => a.id === myId);
@@ -61,11 +67,11 @@ function drawShop() {
 $('shopBtn').onclick = () => { audio.init(); shopSkin = set.skin[shopGun]; drawShop(); $('shop').hidden = false; }; $('shopX').onclick = () => { $('shop').hidden = true; };
 function buildMenu() {
   $('name').value = set.name; $('menuPts').textContent = set.pts.toLocaleString();
-  for (const [id, key] of [['level', 'level'], ['target', 'target'], ['gfx', 'gfx'], ['sens', 'sens'], ['vol', 'vol'], ['fov', 'fov']]) for (const e of document.querySelectorAll(`[data-set=${id}]`)) { e.value = set[key]; e.oninput = () => { set[key] = +e.value; save(); document.querySelectorAll(`[data-set=${id}]`).forEach((o) => { o.value = e.value; }); applySet(); }; }
+  for (const [id, key] of [['level', 'level'], ['target', 'target'], ['gfx', 'gfx'], ['ctl', 'ctl'], ['sens', 'sens'], ['vol', 'vol'], ['fov', 'fov']]) for (const e of document.querySelectorAll(`[data-set=${id}]`)) { e.value = set[key]; e.oninput = () => { set[key] = +e.value; save(); document.querySelectorAll(`[data-set=${id}]`).forEach((o) => { o.value = e.value; }); applySet(); }; }
   for (const [id, key] of [['auto', 'auto'], ['fps', 'fps']]) for (const e of document.querySelectorAll(`[data-chk=${id}]`)) { e.checked = set[key]; e.onchange = () => { set[key] = e.checked; save(); document.querySelectorAll(`[data-chk=${id}]`).forEach((o) => { o.checked = e.checked; }); applySet(); }; }
   applySet();
 }
-function applySet() { audio.volume(set.vol); if (view.q !== set.gfx) view.quality(set.gfx); $('fps').hidden = !set.fps; document.querySelectorAll('[data-out]').forEach((o) => { const k = o.dataset.out; o.textContent = k === 'vol' ? Math.round(set.vol * 100) + '%' : k === 'sens' ? set.sens.toFixed(2) : set.fov + '°'; }); if (sim && S.phase === 'lobby') { S.level = set.level; S.target = set.target; } }
+function applySet() { audio.volume(set.vol); if (view.q !== set.gfx) view.quality(set.gfx); $('fps').hidden = !set.fps; useControls(); document.querySelectorAll('[data-out]').forEach((o) => { const k = o.dataset.out; o.textContent = k === 'vol' ? Math.round(set.vol * 100) + '%' : k === 'sens' ? set.sens.toFixed(2) : set.fov + '°'; }); if (sim && S.phase === 'lobby') { S.level = set.level; S.target = set.target; } }
 const nick = () => { set.name = $('name').value.trim().slice(0, 8); save(); return set.name || '나그네'; };
 function show(s) { screen = s; document.body.dataset.screen = s; layout(); }
 function err(t) { $('err').textContent = t || ''; }
@@ -351,9 +357,9 @@ try { const wk = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postM
 async function boot() {
   const bar = (v) => { $('loadB').style.transform = `scaleX(${v})`; };
   try {
-    const fonts = Promise.race([Promise.all([document.fonts.load('800 40px Archivo', 'ABM'), document.fonts.load('700 20px "Noto Sans KR"', '가나')]), new Promise((r) => setTimeout(r, 2500))]).catch(() => {}); const T = await loadWorld((v) => bar(v * .85)); await fonts; await new Promise((r) => setTimeout(r, 30)); view = new View(cv, T, { mobile: touch, low: set.gfx === 1 });
+    const fonts = Promise.race([Promise.all([document.fonts.load('800 40px Archivo', 'ABM'), document.fonts.load('700 20px "Noto Sans KR"', '가나')]), new Promise((r) => setTimeout(r, 2500))]).catch(() => {}); const T = await loadWorld((v) => bar(v * .85)); await fonts; await new Promise((r) => setTimeout(r, 30)); view = new View(cv, T, { mobile: PHONE, low: set.gfx === 1 });
   } catch (e) { console.error(e); $('loadT').textContent = e?.type === 'error' || /load/i.test(String(e?.message)) && !/webgl/i.test(String(e?.message)) ? '그림을 불러오지 못했어요. 새로고침해 주세요.' : '이 브라우저에서는 3D 화면(WebGL)을 켤 수 없어요. 크롬이나 엣지 최신 버전으로 열어 주세요.'; return; }
-  bar(1); view.quality(set.gfx); myGunPics(); pics.char = CHARS.map((_, i) => view.charPic(i)); view.r.setRenderTarget(null); bakeMini(); buildMenu(); show('menu'); $('load').remove(); last = performance.now(); requestAnimationFrame(frame);
+  touch = wantTouch(); bar(1); view.quality(set.gfx); myGunPics(); pics.char = CHARS.map((_, i) => view.charPic(i)); view.r.setRenderTarget(null); bakeMini(); buildMenu(); show('menu'); $('load').remove(); last = performance.now(); requestAnimationFrame(frame);
   // 그래픽카드를 쓰지 못하는 브라우저면 알려 줌
   try { const g = view.r.getContext(), x = g.getExtension('WEBGL_debug_renderer_info'), n = x ? String(g.getParameter(x.UNMASKED_RENDERER_WEBGL)) : ''; if (/swiftshader|llvmpipe|basic render|software/i.test(n)) $('slowgpu').hidden = false; } catch { /* 정보가 막힌 브라우저 */ }
   if (net.mode() === 'peer') { const c = new URLSearchParams(location.search).get('code'); if (c) $('joinCode').value = c; }
