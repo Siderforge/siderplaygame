@@ -51,8 +51,8 @@ export const GATES = [
   [6, 25, 5, 1], [18, 26, 5, 1], [34, 21, 5, 1], [49, 26, 5, 1], [57, 25, 5, 1],
 ];
 export const SITES = [
-  { name: '가', label: '소금 마루', x0: 9, z0: 10, x1: 18, z1: 18, cx: 13.5, cz: 14 },
-  { name: '나', label: '마른 선거', x0: 53, z0: 12, x1: 63, z1: 20, cx: 58.8, cz: 16 },
+  { name: 'A', label: 'Site', x0: 9, z0: 10, x1: 18, z1: 18, cx: 13.5, cz: 14 },
+  { name: 'B', label: 'Site', x0: 53, z0: 12, x1: 63, z1: 20, cx: 58.8, cz: 16 },
 ];
 export const SPAWNS = {
   atk: [[31, 56], [34, 57], [37, 57], [40, 56], [36, 54.5]],
@@ -75,17 +75,17 @@ export const AFTER = {
 };
 
 export function placeName(x, z) {
-  if (x < 24.5 && z < 24) return '가 소금 마루';
-  if (x > 47.5 && z < 24) return '나 마른 선거';
-  if (x < 17 && z < 40) return '가 큰길';
-  if (x < 29 && z > 23 && z < 33) return '가 샛길';
-  if (x > 43 && x < 55 && z < 37 && z > 22) return '나 샛길';
-  if (x > 55 && z < 38 && z > 21) return '나 큰길';
-  if (z < 15) return '등대 앞';
-  if (z > 51) return '갯가';
-  if (x < 20) return '서쪽 어귀';
-  if (x > 54) return '동쪽 어귀';
-  return '가운데 마당';
+  if (x < 24.5 && z < 24) return 'A Site';
+  if (x > 47.5 && z < 24) return 'B Site';
+  if (x < 17 && z < 40) return 'A Main';
+  if (x < 29 && z > 23 && z < 33) return 'A Short';
+  if (x > 43 && x < 55 && z < 37 && z > 22) return 'B Short';
+  if (x > 55 && z < 38 && z > 21) return 'B Main';
+  if (z < 15) return 'Defender Side';
+  if (z > 51) return 'Attacker Side';
+  if (x < 20) return 'A Lobby';
+  if (x > 54) return 'B Lobby';
+  return 'Mid';
 }
 
 HD.set(H);

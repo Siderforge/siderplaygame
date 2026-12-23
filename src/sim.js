@@ -16,7 +16,7 @@ const LEVELS = [
 ];
 
 export function newState() {
-  return { phase: 'lobby', t: 0, round: 0, score: [0, 0], atk: 0, loss: [0, 0], target: 5, level: 1, actors: [], core: { st: 'none', x: 0, y: 0, z: 0, by: -1, t: 0, site: -1 }, fx: [], win: -1, why: '' };
+  return { phase: 'lobby', t: 0, round: 0, score: [0, 0], atk: 0, loss: [0, 0], target: 5, level: 1, actors: [], core: { st: 'none', x: 0, y: 0, z: 0, by: -1, t: 0, site: -1 }, fx: [], drops: [], win: -1, why: '' };
 }
 
 // 광선과 사람: 0 머리 1 몸 2 다리, 없으면 null
@@ -62,7 +62,7 @@ export class Sim {
     const a = {
       id: this.nextId++, name, team, char, bot, x: 36, y: 0, z: 30, vx: 0, vy: 0, vz: 0, ground: true, yaw: 0, pitch: 0, crouch: false, walk: false, use: false,
       hp: 100, sh: 0, alive: false, money: RULES.startMoney, prim: 0, sec: 1, cur: 1, armor: 0, k: 0, d: 0, a: 0, q: 0, e: 0, u: 0, tp: 0, prog: 0,
-      slow: 0, stun: 0, rev: 0, rush: 0, guard: 0, guardT: 0, seen: 0, blind: 0, hurtBy: {}, noDrop: 0,
+      slow: 0, stun: 0, rev: 0, rush: 0, guard: 0, guardT: 0, seen: 0, blind: 0, hurtBy: {}, noDrop: 0, lock: false, sk: '00000000',
     };
     this.S.actors.push(a); return a;
   }
@@ -94,12 +94,19 @@ export class Sim {
         this.addActor(names.pop(), team, c, true);
       }
     }
-    for (const a of S.actors) Object.assign(a, { k: 0, d: 0, a: 0, u: 0, alive: false });
-    S.score = [0, 0]; S.loss = [0, 0]; S.round = 0; S.atk = Math.random() < .5 ? 0 : 1; this.freshEconomy(); this.startRound();
+    for (const a of S.actors) Object.assign(a, { k: 0, d: 0, a: 0, u: 0, alive: false, lock: a.bot });
+    S.score = [0, 0]; S.loss = [0, 0]; S.round = 0; S.fx = []; S.drops = []; S.atk = Math.random() < .5 ? 0 : 1; this.freshEconomy();
+    if (S.actors.some((a) => !a.bot)) { S.phase = 'pick'; S.t = RULES.pick; this.emit('pick'); } else this.startRound();
+  }
+  // 요원 확정: 같은 편과 겹치면 봇이나 아직 고르는 사람이 비켜 줌
+  lockIn(a) {
+    const mates = this.S.actors.filter((b) => b.team === a.team && b !== a); if (mates.some((b) => !b.bot && b.lock && b.char === a.char)) return; a.lock = true;
+    for (const b of mates) if (b.char === a.char) { const used = new Set(this.S.actors.filter((o) => o.team === a.team && o !== b).map((o) => o.char)), free = CHARS.map((_, i) => i).filter((i) => !used.has(i)); if (free.length) b.char = pick(free); }
+    this.emit('lock', a.id); if (this.S.actors.every((b) => b.lock)) this.S.t = Math.min(this.S.t, 2.5);
   }
   freshEconomy() { for (const a of this.S.actors) { a.money = RULES.startMoney; a.prim = 0; a.sec = 1; a.armor = a.sh = 0; a.alive = false; } }
   startRound() {
-    const S = this.S; S.round++; S.fx = []; this.proj = []; S.win = -1; S.why = '';
+    const S = this.S; S.round++; S.fx = []; S.drops = []; this.proj = []; S.win = -1; S.why = '';
     const half = S.target - 1;
     if (S.round === half + 1) { S.atk = 1 - S.atk; S.loss = [0, 0]; this.freshEconomy(); this.emit('half'); }
     const n = { atk: 0, def: 0 };
@@ -142,8 +149,11 @@ export class Sim {
       case 'sw': if (live && [0, a.prim, a.sec].includes(m[1])) a.cur = m[1]; break;
       case 'buy': this.buy(a, m[1], m[2]); break;
       case 'ab': if (live) this.ability(a, m[1], m[2]); break;
-      case 'drop': if (live && S.core.st === 'held' && S.core.by === a.id) this.dropCore(a, true); break;
-      case 'char': if (S.phase === 'lobby' && CHARS[m[1]]) a.char = m[1]; break;
+      case 'drop': if (!live) break; if (S.core.st === 'held' && S.core.by === a.id && !a.cur) this.dropCore(a, true); else if (a.cur && a.cur === a.prim) { this.dropGun(a, true); a.cur = a.sec; } else if (S.core.st === 'held' && S.core.by === a.id) this.dropCore(a, true); break;
+      case 'char': if ((S.phase === 'lobby' || S.phase === 'pick') && CHARS[m[1]] && !a.lock) a.char = m[1]; break;
+      case 'lock': if (S.phase === 'pick' && !a.lock) this.lockIn(a); break;
+      case 'skin': if (/^[0-9]{8}$/.test(m[1])) a.sk = a.sk0 = m[1]; break;
+      case 'take': if (live) this.take(a, m[1]); break;
       case 'team': if (S.phase === 'lobby' && S.actors.filter((b) => b.team === 1 - a.team).length < 5) a.team = 1 - a.team; break;
       case 'say': this.emit('say', a.id, String(m[1]).slice(0, 60)); break;
     }
@@ -153,9 +163,19 @@ export class Sim {
     if (what === 'w') {
       const w = WEAPONS[i]; if (!w || w.slot === 3) return; const key = w.slot === 1 ? 'prim' : 'sec', old = a[key]; if (old === i) return;
       const cash = a.money + (a.bought?.[key] === S.round ? WEAPONS[old]?.price || 0 : 0); if (cash < w.price) return;
-      a.money = cash - w.price; a[key] = i; a.cur = i; (a.bought ||= {})[key] = S.round;
+      a.money = cash - w.price; a[key] = i; this.wear(a, i, +(a.sk0 || '00000000')[i]); a.cur = i; (a.bought ||= {})[key] = S.round;
     } else if (what === 'a') { const r = ARMOR[i]; if (!r || a.sh >= r.v || a.money < r.price) return; a.money -= r.price; a.sh = r.v; }
     this.emit('buy', a.id);
+  }
+  dropGun(a, thrown) {
+    const w = a.prim || (a.sec !== 1 ? a.sec : 0); if (!w) return; const d = thrown ? 1.5 : .3; let x = a.x - Math.sin(a.yaw) * d, z = a.z - Math.cos(a.yaw) * d; if (map.hAt(x, z) > a.y + .6) { x = a.x; z = a.z; }
+    this.S.drops.push({ id: this.fxId++, w, s: +a.sk?.[w] || 0, x, y: map.hAt(x, z), z, r: rnd(6) }); if (this.S.drops.length > 14) this.S.drops.shift(); if (a.prim) a.prim = 0; else a.sec = 1; this.emit('gun', a.id);
+  }
+  // 주운 총은 원래 주인의 스킨을 유지하고, 새로 산 총은 내 스킨으로 돌아온다
+  wear(a, w, s) { a.sk = [...(a.sk || '00000000')].map((v, i) => (i === w ? s : v)).join(''); }
+  take(a, id) {
+    const i = this.S.drops.findIndex((g) => g.id === id && Math.hypot(g.x - a.x, g.z - a.z) < 2.2 && Math.abs(g.y - a.y) < 1.5); if (i < 0) return; const g = this.S.drops[i], W = WEAPONS[g.w], key = W.slot === 1 ? 'prim' : 'sec';
+    this.S.drops.splice(i, 1); if (a[key] && a[key] !== 1) this.S.drops.push({ ...g, id: this.fxId++, w: a[key], s: +a.sk[a[key]] || 0 }); a[key] = g.w; this.wear(a, g.w, g.s); a.cur = g.w; a.tk = (a.tk || 0) + 1; const br = this.brains.get(a.id); if (br) br.ammo = W.mag; this.emit('take', a.id, g.w);
   }
   dropCore(a, thrown) {
     const S = this.S, d = thrown ? 1.6 : 0; let x = a.x - Math.sin(a.yaw) * d, z = a.z - Math.cos(a.yaw) * d;
@@ -181,7 +201,7 @@ export class Sim {
     if (a && a.team !== b.team) { a.k++; a.money = Math.min(RULES.maxMoney, a.money + RULES.kill); a.u = Math.min(a.u + 1, CHARS[a.char].x.cost); if (a.rush > 0) a.hp = Math.min(100, a.hp + 50); }
     for (const id in b.hurtBy) { const h = this.get(+id); if (h && h !== a && h.team !== b.team && b.hurtBy[id] >= 30) h.a++; }
     this.emit('kill', a ? a.id : -1, b.id, w, head ? 1 : 0);
-    if (this.S.core.st === 'held' && this.S.core.by === b.id) this.dropCore(b);
+    if (this.S.core.st === 'held' && this.S.core.by === b.id) this.dropCore(b); if (b.prim || b.sec !== 1) this.dropGun(b);
     const br2 = this.intel[b.team]; if (br2) br2.push({ x: b.x, z: b.z, t: this.time, w: 2 });
   }
   noise(a, r) { for (const b of this.S.actors) if (b.bot && b.alive && b.team !== a.team && dist2(a, b) < r) { const br = this.brains.get(b.id); if (br && !(br.alert?.t > this.time - .3)) br.alert = { x: a.x + rnd(-2, 2), y: a.y, z: a.z + rnd(-2, 2), t: this.time }; } }
@@ -257,6 +277,7 @@ export class Sim {
   step(dt) {
     const S = this.S; this.time += dt; if (S.phase === 'lobby' || S.phase === 'over') return;
     S.t -= dt;
+    if (S.phase === 'pick') { if (S.t <= 0) { for (const a of S.actors) if (!a.lock) this.lockIn(a); this.startRound(); } return; }
     const key = (S.phase === 'buy' ? 'g' : '') + S.fx.filter((f) => f.k === 'wall').map((f) => f.id).join();
     if (key !== this.dynKey) { this.dynKey = key; map.applyDynamic(S.phase === 'buy', S.fx.filter((f) => f.k === 'wall').map((f) => f.cells)); }
     for (const a of S.actors) {
@@ -319,13 +340,13 @@ export class Sim {
       for (const a of S.actors) if (a.alive && a.team === def) {
         if (a.use && !busy && dist2(a, C) < 1.7 && Math.abs(a.y - C.y) < 1.2) {
           busy = true; if (!a.prog) { a.prog = C.half ? .5 : .001; this.emit('defusing', a.id); } a.prog += dt / RULES.defuse; if (a.prog >= .5) C.half = 1;
-          if (a.prog >= 1) { C.st = 'safe'; a.u = Math.min(a.u + 1, CHARS[a.char].x.cost); this.emit('defused'); this.endRound(def, '조수핵 해제'); return; }
+          if (a.prog >= 1) { C.st = 'safe'; a.u = Math.min(a.u + 1, CHARS[a.char].x.cost); this.emit('defused'); this.endRound(def, 'Tide Core 해제'); return; }
         } else a.prog = 0;
       }
       if (S.t <= 0) {
         this.emit('boom', C.x, C.y, C.z, 3); C.st = 'boom';
         for (const b of S.actors) if (b.alive && dist2(b, C) < RULES.blast) this.damage(b, 260 * (1 - dist2(b, C) / RULES.blast) + 10, null, 22, false);
-        this.endRound(atk, '조수핵 폭발'); return;
+        this.endRound(atk, 'Tide Core 폭발'); return;
       }
     }
     if (S.phase === 'live' || S.phase === 'planted') {
@@ -371,7 +392,7 @@ export class Sim {
     this.plan = { site, go: false, goAt: RULES.live - rnd(9, 26), split: Math.random() < .55, usedSmoke: 0 };
     let i = 0, j = 0; const order = [0, 1, 0, 1, 2].sort(() => Math.random() - .5); if (Math.random() < .25) order[order.indexOf(2)] = pick([0, 1]);
     for (const a of S.actors) {
-      const b = { mem: {}, path: null, ammo: WEAPONS[a.prim || a.sec].mag, lane: 0, jit: 1 + Math.floor(rnd(9)), strafe: 1, strafeT: 0, burst: 0, cool: 0, errT: 0, ex: 0, ey: 0, abT: rnd(2, 6), repath: 0, stuck: 0, lx: a.x, lz: a.z };
+      const b = { mem: {}, path: null, ammo: WEAPONS[a.prim || a.sec].mag, lane: 0, jit: 1 + Math.floor(rnd(9)), strafe: 1, strafeT: 0, burst: 0, cool: 0, errT: 0, ex: 0, ey: 0, abT: rnd(2, 6), repath: 0, retry: 0, stuck: 0, lx: a.x, lz: a.z };
       if (a.team === S.atk) { b.lane = this.plan.split && i % 5 >= 3 ? 1 : 0; b.slot = i++; } else { b.post = order[j++ % 5]; b.hold = pick(map.HOLDS[b.post]); b.holdT = rnd(12, 30); }
       this.brains.set(a.id, b);
     }
@@ -434,6 +455,7 @@ export class Sim {
     } else if (a.team === S.atk && P.go && S.phase === 'live') {
       const c = this.get(S.core.by); if (c && !c.bot) { const site = map.SITES.findIndex((s) => Math.hypot(c.x - s.cx, c.z - s.cz) < 13); if (site >= 0 && site !== P.site) { P.site = site; for (const o of S.actors) { const q = this.brains.get(o.id); if (q) { q.in = q.pl = null; q.via = 0; q.path = null; } } } }
     }
+    if (!a.prim && S.drops.length && S.phase !== 'buy') { const g = S.drops.find((q) => WEAPONS[q.w].slot === 1 && Math.hypot(q.x - a.x, q.z - a.z) < 1.8); if (g) this.take(a, g.id); }
     // 표적 고르기
     let tgt = null, bs = 1e9;
     if (S.phase !== 'buy' && S.phase !== 'end') for (const id in b.mem) { const m = b.mem[id], o = this.get(+id); if (!m.vis || !o?.alive) continue; const s = dist2(a, o) + (b.tgt === +id ? -6 : 0); if (s < bs) { bs = s; tgt = o; } }
@@ -463,7 +485,7 @@ export class Sim {
       if (g) {
         const gd = Math.hypot(g[0] - a.x, g[1] - a.z);
         if (gd > .8) {
-          if (!b.path || Math.hypot(b.gx - g[0], b.gz - g[1]) > 1.2 || (b.repath -= dt) < 0) { b.path = map.findPath(a.x, a.z, g[0], g[1], b.jit); b.gx = g[0]; b.gz = g[1]; b.repath = rnd(3, 5); }
+          if (b.path === undefined || Math.hypot(b.gx - g[0], b.gz - g[1]) > 1.2 || (b.repath -= dt) < 0 && b.path !== null || b.path === null && (b.retry -= dt) < 0) { b.retry = .6; b.path = map.findPath(a.x, a.z, g[0], g[1], b.jit); b.gx = g[0]; b.gz = g[1]; b.repath = rnd(3, 5); }
           while (b.path?.length && Math.hypot(b.path[0][0] - a.x, b.path[0][1] - a.z) < .45) b.path.shift();
           const n = b.path?.[0]; if (n) { const l = Math.hypot(n[0] - a.x, n[1] - a.z); mvx = (n[0] - a.x) / l; mvz = (n[1] - a.z) / l; if (!tgt) { const look = b.path[1] && l < 3 ? b.path[1] : n; want = Math.atan2(-(look[0] - a.x), -(look[1] - a.z)); } }
         } else {
