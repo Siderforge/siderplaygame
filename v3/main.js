@@ -14,7 +14,9 @@ const set = Object.assign({ name: '', char: 0, level: 1, target: 5, sens: 1, vol
 for (const w of WEAPONS) if (!set.own.includes(set.skin[w.id])) set.skin[w.id] = 0;
 const save = () => { try { localStorage.setItem('manjo', JSON.stringify(set)); } catch { /* 저장이 막힌 브라우저 */ } };
 
-let view, sim = null, S = newState(), link = null, role = 'none', myId = 0, screen = 'menu', ring = [], seq = 0, lastSeq = 0, peers = new Map(), outQ = [], dynKey = '', locked = false, free = false, touch = matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches, buyOpen = false, sayT = 0;
+// 휴대폰과 태블릿만 터치 조작을 쓴다. 터치가 되는 노트북은 컴퓨터로 본다
+const UA = navigator.userAgent, PHONE = navigator.userAgentData?.mobile || /Android|iPhone|iPad|iPod|Mobile/i.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
+let view, sim = null, S = newState(), link = null, role = 'none', myId = 0, screen = 'menu', ring = [], seq = 0, lastSeq = 0, peers = new Map(), outQ = [], dynKey = '', locked = false, free = false, touch = PHONE, buyOpen = false, sayT = 0;
 const L = { x: 36, y: 0, z: 30, vx: 0, vy: 0, vz: 0, ground: true, yaw: 0, pitch: 0, rp: 0, ry: 0, heat: 0, fireT: 0, burst: 0, ammo: {}, cur: 1, last: 1, prim: -1, sec: -1, tp: -1, rel: 0, relN: 0, zoom: 0, eye: EYE, flash: 0, flashL: 1, step: 0, specId: 0, deadT: 0, kbT: 0, hurt: 0 };
 const G = { w: innerWidth, h: innerHeight, rot: false }; // 화면 크기. 휴대폰을 세로로 들고 있으면 화면을 돌려 가로로 씀
 const steer = () => locked || free || touch;
@@ -42,7 +44,7 @@ function drawPick() {
   $('mates').replaceChildren(...mates.map((b) => { const d = el('div', 'mate' + (b.lock ? ' ok' : '')); d.append(icon(pics.char[b.char]), el('strong', '', b.name + (b.id === myId ? ' (나)' : '')), el('span', '', b.lock ? CHARS[b.char].name : '고르는 중')); return d; }));
   $('lockBtn').disabled = a.lock; $('lockBtn').textContent = a.lock ? '선택 완료' : `${CHARS[seen].name} 선택`; $('pickSide').textContent = a.team === S.atk ? 'ATTACK · 공격으로 시작' : 'DEFENSE · 수비로 시작';
 }
-$('lockBtn').onclick = () => { act('char', set.char); act('lock'); play('buy'); };
+$('lockBtn').onclick = () => { act('char', set.char); act('lock'); play('buy'); if (!touch) cv.requestPointerLock?.()?.catch?.(() => {}); };
 
 // ---------- 스킨 상점 ----------
 let shopGun = 6, shopSkin = 0; const skinPics = new Map(), skinPic = (w, k) => { const id = w + ':' + k; if (!skinPics.has(id)) { skinPics.set(id, view.gunPic(w, k)); view.r.setRenderTarget(null); } return skinPics.get(id); };
@@ -104,7 +106,7 @@ $('copyBtn').onclick = () => navigator.clipboard?.writeText($('code').textConten
 for (const b of document.querySelectorAll('.leave')) b.onclick = () => leaveGame();
 $('resume').onclick = () => lock(); $('again').onclick = () => { if (role === 'host') { $('over').hidden = true; sim.start(); enterPick(); } };
 function leaveGame() { link?.close(); link = null; sim = null; role = 'none'; myId = 0; S = newState(); peers.clear(); closeBuy(); document.exitPointerLock?.(); $('pause').hidden = true; $('over').hidden = true; map.applyDynamic(false, []); dynKey = ''; $('feed').replaceChildren(); show('menu'); }
-function enterPick() { pickKey = ''; $('over').hidden = true; $('pause').hidden = true; closeBuy(); document.exitPointerLock?.(); show('pick'); }
+function enterPick() { pickKey = ''; $('over').hidden = true; $('pause').hidden = true; closeBuy(); document.exitPointerLock?.(); show('pick'); $('click').hidden = true; }
 function enterGame() { $('over').hidden = true; if (touch) resetTouch(); show('game'); lock(); }
 let roomKey = '';
 function drawRoom() {
@@ -192,13 +194,17 @@ $('buyX').onclick = closeBuy;
 
 // ---------- 입력 ----------
 const cv = $('cv');
-function lock() { $('pause').hidden = true; if (touch) return; if (!cv.requestPointerLock) return noLock(); try { const p = cv.requestPointerLock({ unadjustedMovement: true }); p?.catch?.((e) => { if (e?.name !== 'NotSupportedError') return noLock(); try { cv.requestPointerLock()?.catch?.(noLock); } catch { noLock(); } }); } catch { noLock(); } setTimeout(() => { if (document.pointerLockElement !== cv && screen === 'game' && !buyOpen && $('pause').hidden) noLock(); }, 700); }
-// 마우스를 붙잡을 수 없는 창에서는 마우스를 움직이는 대로 시점이 돌고, 가장자리에 대면 계속 돎
-function noLock() { if (free || touch || document.pointerLockElement === cv || screen !== 'game') return; free = true; toast('마우스를 움직이면 시점이 돌아가요. 화면 가장자리에 대면 계속 돌아요'); }
-document.addEventListener('pointerlockerror', noLock);
-document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === cv; if (locked) { free = false; $('pause').hidden = true; } else { mouse.l = mouse.r = false; keys.clear(); if (screen === 'game' && !buyOpen && S.phase !== 'over' && !touch) openPause(); } });
+// 마우스 고정은 브라우저가 클릭이나 키 입력 직후에만 허락한다. 그래서 그 순간에만 요청하고, 고정되기 전에는 시점을 돌리지 않는다.
+let lockTry = 0, refused = 0;
+const gesture = () => navigator.userActivation?.isActive ?? true;
+function lock() { $('pause').hidden = true; if (touch || locked) return; if (!gesture()) return needClick(); if (!cv.requestPointerLock) return noLock(); lockTry = performance.now(); const bad = () => { if (locked) return; refused++; if (refused >= 3) noLock(); else needClick(); };
+  try { const p = cv.requestPointerLock({ unadjustedMovement: true }); if (p?.catch) p.catch((e) => { if (e?.name !== 'NotSupportedError') return bad(); try { cv.requestPointerLock()?.catch?.(bad); } catch { bad(); } }); else setTimeout(() => { if (!locked) bad(); }, 800); } catch { bad(); } }
+function needClick() { if (screen === 'game' && !locked && !free && !touch && !buyOpen && $('pause').hidden && S.phase !== 'over') $('click').hidden = false; }
+// 마우스 고정을 아예 막아 둔 창에서만 쓰는 차선책. 커서를 숨기고, 가장자리에 닿으면 계속 돈다
+function noLock() { if (free || touch || locked || screen !== 'game') return; free = true; $('click').hidden = true; document.body.classList.add('free'); toast('이 창은 마우스 고정을 막고 있어요. 크롬이나 엣지에서 열면 제대로 돼요'); }
+document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === cv; if (locked) { free = false; refused = 0; document.body.classList.remove('free'); $('pause').hidden = $('click').hidden = true; } else { mouse.l = mouse.r = false; keys.clear(); if (screen === 'game' && !buyOpen && S.phase !== 'over' && !touch) openPause(); } });
 function openPause() { $('pauseMsg').textContent = link ? '친구들의 경기는 계속 진행되고 있어요.' : '경기를 멈춰 두었어요.'; $('pause').hidden = false; mouse.l = mouse.r = false; keys.clear(); }
-cv.addEventListener('mousedown', (e) => { if (screen !== 'game' || touch) return; if (!locked && !buyOpen) { cv.requestPointerLock?.()?.catch?.(() => {}); if (!free) return; } if (e.button === 0) { mouse.l = true; mouse.tap = true; } if (e.button === 2) mouse.r = true; const a = me(); if (a && !a.alive && e.button === 0) nextSpec(); });
+cv.addEventListener('mousedown', (e) => { if (screen !== 'game' || touch) return; if (!locked && !buyOpen && !free) { lock(); return; } if (e.button === 0) { mouse.l = true; mouse.tap = true; } if (e.button === 2) mouse.r = true; const a = me(); if (a && !a.alive && e.button === 0) nextSpec(); });
 function look(mx, my) {
   const z = WEAPONS[L.cur].zoom || 1, k = .0021 * set.sens / (1 + (z - 1) * L.zoom), dx = mx * k; let dy = my * k; L.yaw -= dx; if (dy > 0 && L.rp > 0) { const u = Math.min(L.rp, dy); L.rp -= u; dy -= u; } L.pitch = clamp(L.pitch - dy, -1.5, 1.5); view.sway.x = clamp(view.sway.x - dx * .06, -.03, .03); view.sway.y = clamp(view.sway.y + my * k * .05, -.03, .03);
 }
@@ -214,7 +220,6 @@ document.addEventListener('mouseleave', () => { mouse.l = mouse.r = false; });
 // ---------- 터치 ----------
 const stick = { id: null, x: 0, y: 0, ox: 0, oy: 0 }, looks = new Map(), TP = (e) => (G.rot ? [e.clientY, innerWidth - e.clientX] : [e.clientX, e.clientY]); let aimT = null, autoT = 0;
 function resetTouch() { stick.id = null; stick.x = stick.y = 0; looks.clear(); keys.clear(); mouse.l = mouse.r = false; $('knob').style.transform = ''; for (const b of document.querySelectorAll('.tb')) b.classList.remove('on'); }
-addEventListener('touchstart', () => { if (!touch) { touch = true; layout(); if (screen === 'game') $('pause').hidden = true; } }, { passive: true });
 const pad = $('pad');
 pad.addEventListener('pointerdown', (e) => {
   if (e.pointerType === 'mouse') return; e.preventDefault(); const [x, y] = TP(e), a = me(); try { pad.setPointerCapture(e.pointerId); } catch { /* 합성 이벤트 */ } if (a && !a.alive) nextSpec();
@@ -237,7 +242,7 @@ function touchAim(dt, a) { // 자동 사격과 조준 보조
 const nearGun = () => { const a = me(); if (!a?.alive) return null; let b = null, m = 1.7; for (const g of S.drops || []) { const d = Math.hypot(g.x - L.x, g.z - L.z); if (d < m && Math.abs(g.y - L.y) < 1.4) { m = d; b = g; } } return b; };
 addEventListener('wheel', (e) => { if (screen === 'game' && locked) { const a = me(), o = [a?.prim, a?.sec, 0].filter((w) => w || w === 0); swap(o[(o.indexOf(L.cur) + (e.deltaY > 0 ? 1 : o.length - 1)) % o.length]); } }, { passive: true });
 addEventListener('keydown', (e) => {
-  if (screen !== 'game' || e.target.matches?.('input,select')) return; if (['Tab', 'Space', 'KeyF', 'KeyQ', 'KeyE', 'F1'].includes(e.code)) e.preventDefault(); if (e.repeat) return; if (e.code === 'Escape' && !locked && !buyOpen) { $('pause').hidden ? openPause() : lock(); return; } if (!$('pause').hidden) return; keys.add(e.code); const a = me(); if (!a) return;
+  if (screen !== 'game' || e.target.matches?.('input,select')) return; if (['Tab', 'Space', 'KeyF', 'KeyQ', 'KeyE', 'F1'].includes(e.code)) e.preventDefault(); if (e.repeat) return; if (e.code === 'Escape' && !locked && !buyOpen) { $('pause').hidden ? openPause() : lock(); return; } if (!$('pause').hidden) return; if (!locked && !free && !touch && !buyOpen && !TEST) lock(); keys.add(e.code); const a = me(); if (!a) return;
   if (e.code === 'KeyB') return buyOpen ? closeBuy() : openBuy(); if (e.code === 'Tab') { $('tab').replaceChildren(board()); $('tab').hidden = false; } if (e.code === 'Escape' && buyOpen) return closeBuy();
   if (!a.alive) return;
   if (e.code === 'Digit1' && a.prim) swap(a.prim); if (e.code === 'Digit2') swap(a.sec); if (e.code === 'Digit3') swap(0); if (e.code === 'KeyR') reload(); if (e.code === 'KeyG') act('drop'); if (e.code === 'KeyF') { const g = nearGun(); if (g) act('take', g.id); }
@@ -353,5 +358,5 @@ async function boot() {
   try { const g = view.r.getContext(), x = g.getExtension('WEBGL_debug_renderer_info'), n = x ? String(g.getParameter(x.UNMASKED_RENDERER_WEBGL)) : ''; if (/swiftshader|llvmpipe|basic render|software/i.test(n)) $('slowgpu').hidden = false; } catch { /* 정보가 막힌 브라우저 */ }
   if (net.mode() === 'peer') { const c = new URLSearchParams(location.search).get('code'); if (c) $('joinCode').value = c; }
 }
-if (TEST) window.__m = { L, act, keys, mouse, tick, get S() { return S; }, get sim() { return sim; }, me, get view() { return view; }, onEvent, openBuy, closeBuy, set, G, layout, drawShop, get free() { return free; }, get role() { return role; } };
+if (TEST) window.__m = { L, act, keys, mouse, tick, get S() { return S; }, get sim() { return sim; }, me, get view() { return view; }, onEvent, openBuy, closeBuy, set, G, layout, drawShop, get free() { return free; }, get locked() { return locked; }, get touch() { return touch; }, get role() { return role; } };
 boot();

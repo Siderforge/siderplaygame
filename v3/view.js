@@ -8,7 +8,7 @@ import { WEAPONS } from './data.js';
 
 const { W, D, H, M } = map, hash = hsh;
 function tex(size, draw) { const c = document.createElement('canvas'); c.width = c.height = size; draw(c.getContext('2d'), size); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
-const asset = (n) => new URL('../img/' + n + '.webp', import.meta.url).href;
+const asset = (n) => new URL('./img/' + n + '.webp', import.meta.url).href;
 // 빛은 미리 구워 둔 그림(img/light.webp)에서 읽으므로 실시간 그림자 계산이 없습니다.
 export async function loadWorld(onStep) {
   const L = new THREE.TextureLoader(); let n = 0; const get = async (k) => { const t = await L.loadAsync(asset(k)); t.colorSpace = THREE.SRGBColorSpace; onStep(++n / 6); return t; };

@@ -82,6 +82,7 @@ details summary{cursor:pointer;padding:8px 0;font-weight:700}
 #banner{left:50%;top:17%;transform:translate(-50%,-10px);opacity:0;transition:.2s;text-align:center;background:rgba(21,26,56,.9);border-radius:14px;padding:10px 38px;white-space:nowrap}#banner.on{opacity:1;transform:translate(-50%,0)}#banT{font-size:clamp(26px,6cqh,46px);font-weight:800;line-height:1.1;letter-spacing:-.01em}#banS{font-size:17px}#banner.win{background:var(--brass);color:var(--navy);text-shadow:none}#banner.lose,#banner.foe{background:#7a1746}
 #toast,#kill{left:50%;transform:translateX(-50%);opacity:0;transition:opacity .2s;white-space:nowrap}#toast.on,#kill.on{opacity:1}#kill{bottom:27%;font-size:23px;font-weight:800;color:var(--brass)}
 #toast{position:absolute;bottom:132px;background:rgba(21,26,56,.95);border-radius:8px;padding:8px 18px;z-index:15;pointer-events:none;max-width:94%}
+#click{position:absolute;inset:0;pointer-events:none;display:grid;align-content:center;justify-items:center;gap:6px;background:rgba(21,26,56,.6);z-index:6;text-align:center}#click b{font-size:40px;font-weight:800}.free[data-screen=game] #cv{cursor:none}
 #fps{right:12px;bottom:10px;font-size:13px}
 #cross{left:50%;top:50%;width:0;height:0;--g:6px}#cross i{position:absolute;background:#fff;box-shadow:0 0 0 1px rgba(10,12,30,.8)}#cross i:nth-child(1){width:2px;height:6px;left:-1px;bottom:var(--g)}#cross i:nth-child(2){width:2px;height:6px;left:-1px;top:var(--g)}#cross i:nth-child(3){height:2px;width:6px;top:-1px;right:var(--g)}#cross i:nth-child(4){height:2px;width:6px;top:-1px;left:var(--g)}#cross i:nth-child(5){width:2px;height:2px;left:-1px;top:-1px}
 #mark{left:50%;top:50%;width:26px;height:26px;margin:-13px;opacity:0;background:linear-gradient(45deg,transparent 47%,#fff 47% 53%,transparent 53%),linear-gradient(-45deg,transparent 47%,#fff 47% 53%,transparent 53%);-webkit-mask:radial-gradient(circle,transparent 5px,#000 6px);mask:radial-gradient(circle,transparent 5px,#000 6px)}#mark.on{opacity:1}#mark.head{filter:sepia(1) saturate(9) hue-rotate(-12deg);transform:scale(1.35)}
@@ -195,8 +196,9 @@ dl.pc{display:grid}.mo,.opt label.ck.mo{display:none}.touch .opt label.ck.mo{dis
 <div id="buy" hidden><header><h2>BUY</h2><span id="buyT"></span><span id="buyM"></span><button id="buyX">닫기</button></header><div id="buyG" class="it"></div><div id="buyA" class="it"></div></div>
 <div id="pause" class="panel" hidden><h2>PAUSED</h2><p id="pauseMsg"></p><button id="resume" class="pri">계속하기</button><div class="opt"><label><span>감도 <b data-out="sens"></b></span><input type="range" data-set="sens" id="p-sens" min=".2" max="3" step=".05"></label><label><span>소리 <b data-out="vol"></b></span><input type="range" data-set="vol" id="p-vol" min="0" max="1" step=".05"></label><label>화질<select data-set="gfx" id="p-gfx"><option value="0">자동 (추천)</option><option value="1">가볍게</option><option value="2">선명하게</option></select></label><label><span>시야각 <b data-out="fov"></b></span><input type="range" data-set="fov" id="p-fov" min="60" max="95" step="1"></label><label class="ck"><input type="checkbox" data-chk="fps" id="p-fps">FPS 표시</label><label class="ck mo"><input type="checkbox" data-chk="auto" id="p-auto">자동 사격</label></div><button class="ghost leave">경기 나가기</button></div>
 <div id="over" class="panel" hidden><h2 id="overT"></h2><div id="overS"></div><div id="gain"></div><div id="overB"></div><div class="row"><button id="again" class="pri">한 판 더</button><button class="ghost leave">메뉴로</button></div></div>
+<div id="click" hidden><b>클릭해서 시작</b><span>마우스가 화면에 고정되고 시점이 따라와요. Esc를 누르면 풀려요</span></div>
 <div id="toast" role="status"></div>
 </div>
-<script type="module" src="src/main.js"></script>
+<script type="module" src="v3/main.js"></script>
 </body>
 </html>
