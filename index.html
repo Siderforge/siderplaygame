@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="game-version" content="4.0">
+<meta name="game-version" content="4.1">
 <title>MANJO 만조: 5v5 Tactical Shooter</title>
 <meta name="claude:search" content="MANJO(만조)는 브라우저에서 하는 오리지널 5대5 1인칭 전술 슈팅 게임(FPS)이다. 노을 진 항구 마을에서 공격 팀은 Tide Core를 A나 B에 설치하고 수비 팀은 막는다. 요원 다섯 명의 스킬, 라운드별 무기 구매, 떨어진 총 줍기, 포인트로 사는 총 스킨이 있고, 혼자 봇과 하거나 방 코드로 친구와 한다. PC와 휴대폰에서 된다.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
@@ -208,6 +208,6 @@ dl.pc{display:grid}.mo,.opt label.ck.mo{display:none}.touch .opt label.ck.mo{dis
   if (location.hostname.endsWith('github.io') || location.search.includes('vcheck')) fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((d) => { const q = new URLSearchParams(location.search); if (d.v !== v && q.get('v') !== d.v) { q.set('v', d.v); location.replace(location.pathname + '?' + q); } }).catch(() => {});
 }
 </script>
-<script type="module" src="v40/main.js"></script>
+<script type="module" src="v41/main.js"></script>
 </body>
 </html>

@@ -4,7 +4,7 @@ import * as map from './map.js';
 import { WEAPONS, ARMOR, CHARS, SKINS, POINTS, RULES, EYE, EYE_C } from './data.js';
 import { Sim, shoot, smokeBlocks, dirOf, angDiff, newState } from './sim.js';
 import { View, loadWorld } from './view.js';
-import { Figure } from './models.js';
+import { Figure, prepare } from './models.js';
 import { audio, play, setEar } from './audio.js';
 import * as net from './net.js';
 
@@ -56,7 +56,8 @@ $('lockBtn').onclick = () => { act('char', set.char); act('lock'); play('buy'); 
 let shopGun = 6, shopSkin = 0; const bigPics = new Map(), bigPic = (w, k) => { const id = w + ':' + k; if (!bigPics.has(id)) { if (bigPics.size > 12) bigPics.clear(); bigPics.set(id, view.gunPic(w, k, view.mobile ? 420 : 640, view.mobile ? 200 : 304, .42)); view.r.setRenderTarget(null); } return bigPics.get(id); }; const skinPics = new Map(), skinPic = (w, k) => { const id = w + ':' + k; if (!skinPics.has(id)) { skinPics.set(id, view.gunPic(w, k)); view.r.setRenderTarget(null); } return skinPics.get(id); };
 const skinStr = () => set.skin.join('');
 function wearSkins() { act('skin', skinStr()); }
-function myGunPics() { pics.gun = WEAPONS.map((w) => skinPic(w.id, 0)); }
+// 메뉴가 뜬 뒤 짬짬이 총 그림과 가까이 볼 요원 모양을 준비
+function prep() { const w = WEAPONS.find((q) => !skinPics.has(q.id + ':0')); if (w) skinPic(w.id, 0); else if (!prepare()) return; setTimeout(prep, 90); }
 function drawShop() {
   $('pts').textContent = $('menuPts').textContent = set.pts.toLocaleString(); $('shopGuns').replaceChildren(...WEAPONS.map((w) => { const b = el('button', '', w.name); b.type = 'button'; b.setAttribute('aria-pressed', w.id === shopGun); b.onclick = () => { shopGun = w.id; shopSkin = set.skin[w.id]; play('ui'); drawShop(); }; return b; }));
   const k = SKINS[shopSkin], own = set.own.includes(shopSkin), on = set.skin[shopGun] === shopSkin; $('shopBig').src = bigPic(shopGun, shopSkin); $('shopName').textContent = `${k.name} ${WEAPONS[shopGun].name}`; $('shopDesc').textContent = k.desc + (shopSkin ? '. 한 번 사면 모든 무기에 쓸 수 있어요.' : '.');
@@ -71,7 +72,7 @@ function buildMenu() {
   for (const [id, key] of [['auto', 'auto'], ['fps', 'fps']]) for (const e of document.querySelectorAll(`[data-chk=${id}]`)) { e.checked = set[key]; e.onchange = () => { set[key] = e.checked; save(); document.querySelectorAll(`[data-chk=${id}]`).forEach((o) => { o.checked = e.checked; }); applySet(); }; }
   applySet();
 }
-function applySet() { audio.volume(set.vol); if (view.q !== set.gfx) view.quality(set.gfx); $('fps').hidden = !set.fps; useControls(); document.querySelectorAll('[data-out]').forEach((o) => { const k = o.dataset.out; o.textContent = k === 'vol' ? Math.round(set.vol * 100) + '%' : k === 'sens' ? set.sens.toFixed(2) : set.fov + '°'; }); if (sim && S.phase === 'lobby') { S.level = set.level; S.target = set.target; } }
+function applySet() { audio.volume(set.vol); if (view.q !== set.gfx) { view.quality(set.gfx); setTimeout(prep, 300); } $('fps').hidden = !set.fps; useControls(); document.querySelectorAll('[data-out]').forEach((o) => { const k = o.dataset.out; o.textContent = k === 'vol' ? Math.round(set.vol * 100) + '%' : k === 'sens' ? set.sens.toFixed(2) : set.fov + '°'; }); if (sim && S.phase === 'lobby') { S.level = set.level; S.target = set.target; } }
 const nick = () => { set.name = $('name').value.trim().slice(0, 8); save(); return set.name || '나그네'; };
 function show(s) { screen = s; document.body.dataset.screen = s; layout(); }
 function err(t) { $('err').textContent = t || ''; }
@@ -178,7 +179,7 @@ let toastH; function toast(t) { $('toast').textContent = t; $('toast').classList
 let banH; function banner(t, s, d, c = '') { const b = $('banner'); b.className = c; $('banT').textContent = t; $('banS').textContent = s || ''; void b.offsetWidth; b.classList.add('on'); clearTimeout(banH); banH = setTimeout(() => b.classList.remove('on'), d * 1000); }
 let markH; function mark(head) { const m = $('mark'); m.className = head ? 'on head' : 'on'; clearTimeout(markH); markH = setTimeout(() => { m.className = ''; }, 130); }
 let tkH; function toastKill(n, head) { $('kill').textContent = (head ? 'HEADSHOT · ' : 'KILL · ') + n; $('kill').classList.add('on'); clearTimeout(tkH); tkH = setTimeout(() => $('kill').classList.remove('on'), 1600); }
-function feed([, k, v, w, h]) { const d = el('div', 'fd' + (k === myId || v === myId ? ' me' : '')), side = (id) => (mine(id) ? 'al' : 'en'); if (k >= 0 && k !== v) d.append(el('b', side(k), nameOf(k))); if (w < 8) { const i = el('img'); i.src = pics.gun[w]; i.alt = WEAPONS[w].name; d.append(i); } else d.append(el('i', '', { 20: 'Ember Bed', 21: 'Kiln Burst', 22: 'Core' }[w] || '')); if (h) d.append(el('i', 'hd', 'HEAD')); d.append(el('b', side(v), nameOf(v))); $('feed').append(d); while ($('feed').children.length > 5) $('feed').firstChild.remove(); setTimeout(() => d.remove(), 6500); }
+function feed([, k, v, w, h]) { const d = el('div', 'fd' + (k === myId || v === myId ? ' me' : '')), side = (id) => (mine(id) ? 'al' : 'en'); if (k >= 0 && k !== v) d.append(el('b', side(k), nameOf(k))); if (w < 8) { const i = el('img'); i.src = skinPic(w, 0); i.alt = WEAPONS[w].name; d.append(i); } else d.append(el('i', '', { 20: 'Ember Bed', 21: 'Kiln Burst', 22: 'Core' }[w] || '')); if (h) d.append(el('i', 'hd', 'HEAD')); d.append(el('b', side(v), nameOf(v))); $('feed').append(d); while ($('feed').children.length > 5) $('feed').firstChild.remove(); setTimeout(() => d.remove(), 6500); }
 function hurtFrom(b) { const d = el('div', 'dir'), a = Math.atan2(-(b.x - L.x), -(b.z - L.z)); $('dirs').append(d); const t = setInterval(() => { d.style.transform = `rotate(${-(a - L.yaw)}rad)`; }, 30); d.style.transform = `rotate(${-(a - L.yaw)}rad)`; setTimeout(() => { clearInterval(t); d.remove(); }, 1100); }
 function gameOver(w) { const my = me(), win = w === my.team; $('overT').textContent = win ? 'VICTORY' : 'DEFEAT'; const gain = (win ? POINTS.win : POINTS.lose) + my.k * POINTS.kill; set.pts += gain; save(); $('menuPts').textContent = set.pts.toLocaleString(); $('gain').textContent = `+${gain} P · 지금 ${set.pts.toLocaleString()} P`; $('overS').textContent = `${S.score[my.team]} : ${S.score[1 - my.team]}`; $('over').className = win ? 'panel win' : 'panel lose'; $('overB').replaceChildren(board()); $('again').hidden = role !== 'host'; $('over').hidden = false; closeBuy(); document.exitPointerLock?.(); play(win ? 'win' : 'lose'); }
 function board() {
@@ -323,7 +324,7 @@ function tags(a) { // 우리 편 이름표
 
 // ---------- 매 프레임 ----------
 const STAGE = [53.5, 21.3, -.36]; // 메뉴 인물이 서는 자리와 바라보는 방향
-const pics = { gun: [], char: [] }; const TEST = new URLSearchParams(location.search).has('test'); let fpsN = 0, fpsT = 0, last = performance.now(), menuT = 0; const steps = new Map();
+const pics = { char: [] }; const TEST = new URLSearchParams(location.search).has('test'); let fpsN = 0, fpsT = 0, last = performance.now(), menuT = 0; const steps = new Map();
 function hostStep(dt) { sim.step(dt); for (const e of sim.drain()) { const q = [++seq, ...e.map((v) => (typeof v === 'number' && !Number.isInteger(v) ? r1(v) : v))]; q.at = performance.now(); if (link) ring.push(q); onEvent(e); } }
 function logic(dt, now) { link?.poll(); if (role === 'host' && S.phase !== 'lobby') hostStep(dt); else if (role === 'client') { S.t = Math.max(0, S.t - dt); for (const f of S.fx) f.t = Math.max(0, f.t - dt); } publish(now); }
 function frame(now) {
@@ -358,9 +359,9 @@ try { const wk = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postM
 async function boot() {
   const bar = (v) => { $('loadB').style.transform = `scaleX(${v})`; };
   try {
-    const fonts = Promise.race([Promise.all([document.fonts.load('800 40px Archivo', 'ABM'), document.fonts.load('700 20px "Noto Sans KR"', '가나')]), new Promise((r) => setTimeout(r, 2500))]).catch(() => {}); const T = await loadWorld((v) => bar(v * .85)); await fonts; await new Promise((r) => setTimeout(r, 30)); view = new View(cv, T, { mobile: PHONE, low: set.gfx === 1 });
+    const fonts = Promise.race([Promise.all([document.fonts.load('800 40px Archivo', 'ABM'), document.fonts.load('700 20px "Noto Sans KR"', '가나')]), new Promise((r) => setTimeout(r, 2500))]).catch(() => {}); const T = await loadWorld((v) => bar(v * .85)); await fonts; await new Promise((r) => setTimeout(r, 30)); view = new View(cv, T, { mobile: PHONE, gfx: set.gfx });
   } catch (e) { console.error(e); $('loadT').textContent = e?.type === 'error' || /load/i.test(String(e?.message)) && !/webgl/i.test(String(e?.message)) ? '그림을 불러오지 못했어요. 새로고침해 주세요.' : '이 브라우저에서는 3D 화면(WebGL)을 켤 수 없어요. 크롬이나 엣지 최신 버전으로 열어 주세요.'; return; }
-  touch = wantTouch(); bar(1); view.quality(set.gfx); myGunPics(); pics.char = CHARS.map((_, i) => view.charPic(i)); view.r.setRenderTarget(null); bakeMini(); buildMenu(); show('menu'); $('load').remove(); last = performance.now(); requestAnimationFrame(frame);
+  touch = wantTouch(); bar(1); pics.char = CHARS.map((_, i) => view.charPic(i)); view.r.setRenderTarget(null); bakeMini(); buildMenu(); show('menu'); $('load').remove(); last = performance.now(); requestAnimationFrame(frame); setTimeout(prep, 300);
   // 그래픽카드를 쓰지 못하는 브라우저면 알려 줌
   try { const g = view.r.getContext(), x = g.getExtension('WEBGL_debug_renderer_info'), n = x ? String(g.getParameter(x.UNMASKED_RENDERER_WEBGL)) : ''; if (/swiftshader|llvmpipe|basic render|software/i.test(n)) $('slowgpu').hidden = false; } catch { /* 정보가 막힌 브라우저 */ }
   if (net.mode() === 'peer') { const c = new URLSearchParams(location.search).get('code'); if (c) $('joinCode').value = c; }

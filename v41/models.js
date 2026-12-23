@@ -39,17 +39,60 @@ const GUNS = [
 // 재질: 금속성·거칠기는 꼭짓점마다(mr), 결과 잔무늬는 물체 좌표로 계산. 금속성이 음수면 나무라는 표시
 export const NOISE = 'float hh(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5);}float ns(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(hh(i),hh(i+vec3(1,0,0)),f.x),mix(hh(i+vec3(0,1,0)),hh(i+vec3(1,1,0)),f.x),f.y),mix(mix(hh(i+vec3(0,0,1)),hh(i+vec3(1,0,1)),f.x),mix(hh(i+vec3(0,1,1)),hh(i+vec3(1,1,1)),f.x),f.y),f.z);}';
 let lite = 0; const mset = new Set(); export const setLite = (v) => { lite = v; for (const m of mset) m.needsUpdate = true; };
+// 가볍게: 빛은 꼭짓점에서 계산하고, 쇠와 광택은 하늘색 띠 하나로 흉내 냄
+const liteV = (fx) => `#include <common>
+#include <color_pars_vertex>
+#include <skinning_pars_vertex>
+#include <fog_pars_vertex>
+#include <lights_pars_begin>
+attribute vec2 mr;varying vec2 vMR;varying vec3 vL,vR,vN,vV;${fx ? 'varying vec3 q;' : ''}
+void main() {
+#include <color_vertex>
+#include <beginnormal_vertex>
+#include <skinbase_vertex>
+#include <skinnormal_vertex>
+#include <defaultnormal_vertex>
+#include <begin_vertex>
+#include <skinning_vertex>
+#include <project_vertex>
+#include <fog_vertex>
+vec3 n=normalize(transformedNormal),e=normalize(-mvPosition.xyz);vMR=vec2(max(0.,mr.x),1.-mr.y);vec3 wn=inverseTransformDirection(n,viewMatrix);vL=mix(vec3(.36,.31,.28),vec3(.62,.72,.92),wn.y*.5+.5)*.85;
+#if NUM_HEMI_LIGHTS > 0
+vL+=getHemisphereLightIrradiance(hemisphereLights[0],n)*.318;
+#endif
+#if NUM_DIR_LIGHTS > 0
+for(int i=0;i<NUM_DIR_LIGHTS;i++)vL+=directionalLights[i].color*max(0.,dot(n,directionalLights[i].direction))*.318;
+#endif
+vR=inverseTransformDirection(reflect(-e,n),viewMatrix);vN=n;vV=e;${fx ? 'q=position;' : ''}}`;
+// ACES와 sRGB 곡선을 값싼 식으로 흉내 냄
+const TONE = `
+#ifdef TONE_MAPPING
+{vec3 t=max(vec3(0.),gl_FragColor.rgb)*.92;gl_FragColor.rgb=sqrt(clamp(t*(2.51*t+.03)/(t*(2.43*t+.59)+.14),0.,1.));}
+#else
+#include <colorspace_fragment>
+#endif
+`;
+export const cheapTone = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <colorspace_fragment>', '').replace('#include <tonemapping_fragment>', TONE); };
+const liteF = (o) => `#include <common>
+#include <color_pars_fragment>
+#include <fog_pars_fragment>
+uniform vec3 diffuse;varying vec2 vMR;varying vec3 vL,vR,vN,vV;${o.fx ? 'varying vec3 q;' + (o.head || '') + NOISE : ''}
+void main() {vec3 c=diffuse*vColor.rgb;float y=normalize(vR).y;vec3 sky=mix(vec3(.24,.2,.18),mix(vec3(1.25,1.1,.95),vec3(.42,.6,.95),clamp(y*1.4,0.,1.)),smoothstep(-.12,.1,y));float f=1.-max(0.,dot(normalize(vN),normalize(vV)));f*=f;f*=f;
+vec3 outgoingLight=c*vL*(1.-vMR.x*.85)+sky*mix(vec3(.04+.35*f)*vMR.y*vMR.y,c*(.55+.6*vMR.y),vMR.x);${o.fx ? 'vec3 N=normalize(vN),V=normalize(vV);{' + o.fx + '}' : ''}
+gl_FragColor=vec4(outgoingLight,1.);
+${TONE}
+#include <fog_fragment>
+}`;
 function pbr(opt = {}) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, envMapIntensity: opt.env ?? 1 }), cloth = opt.cloth;
   mset.add(m); m.addEventListener('dispose', () => mset.delete(m)); m.onBeforeCompile = (s) => {
-    if (lite) { s.vertexShader = s.vertexShader.replace('void main() {', 'attribute vec2 mr;varying vec2 vMR;void main() {vMR=mr;'); s.fragmentShader = s.fragmentShader.replace('void main() {', 'varying vec2 vMR;void main() {').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=vMR.y;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor=max(0.,vMR.x);'); if (!opt.fx) return; }
-    if (opt.uniforms) Object.assign(s.uniforms, opt.uniforms); s.vertexShader = s.vertexShader.replace('void main() {', lite ? 'varying vec3 q;void main() {q=position;' : 'attribute vec2 mr;varying vec2 vMR;varying vec3 q;void main() {q=position;vMR=mr;');
-    if (lite) { s.fragmentShader = s.fragmentShader.replace('void main() {', `varying vec3 q;${opt.head || ''}${NOISE}void main() {`).replace('#include <opaque_fragment>', `vec3 N=normalize(normal),V=normalize(vViewPosition);${opt.fx}\n#include <opaque_fragment>`); return; }
+    if (lite) { if (opt.uniforms) Object.assign(s.uniforms, opt.uniforms); s.vertexShader = liteV(opt.fx); s.fragmentShader = liteF(opt); return; }
+    if (opt.uniforms) Object.assign(s.uniforms, opt.uniforms); s.vertexShader = s.vertexShader.replace('void main() {', 'attribute vec2 mr;varying vec2 vMR;varying vec3 q;void main() {q=position;vMR=mr;');
     s.fragmentShader = s.fragmentShader.replace('void main() {', `varying vec2 vMR;varying vec3 q;${opt.head || ''}${NOISE}void main() {`)
       .replace('#include <color_fragment>', `#include <color_fragment>\nfloat wd=step(vMR.x,-.5);float n1=ns(q*${cloth ? '38.' : '70.'});float gr=ns(vec3(q.xy*170.,q.z*9.)+ns(q*vec3(24.,24.,8.))*3.);diffuseColor.rgb*=mix(.93+.14*n1,.62+.62*gr,wd);`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor=clamp(vMR.y+(n1-.5)*.22+wd*(gr-.5)*.25,.08,1.);`).replace('#include <metalnessmap_fragment>', 'float metalnessFactor=max(0.,vMR.x);')
       .replace('#include <normal_fragment_maps>', cloth ? '#include <normal_fragment_maps>\nif(vMR.y>.7){vec3 fp=q*vec3(15.,8.,15.);float fh=ns(fp+ns(fp*.6)*2.2)*.02+ns(q*vec3(38.,24.,38.))*.0045;vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition);vec3 r1=cross(sy,normal),r2=cross(normal,sx);float dt=dot(sx,r1);vec3 gd=sign(dt)*(dFdx(fh)*r1+dFdy(fh)*r2);normal=normalize(abs(dt)*normal-gd);diffuseColor.rgb*=.8+16.*(fh-.0);float wv=sin(q.y*620.)*sin((q.x+q.z)*620.);float ft=clamp(1.-length(fwidth(q))*700.,0.,1.);diffuseColor.rgb*=1.+.05*wv*ft*ft;}' : '#include <normal_fragment_maps>')
-      .replace('#include <opaque_fragment>', `vec3 N=normalize(normal),V=normalize(vViewPosition);${opt.fx || ''}${opt.rim ? `float rm=pow(1.-clamp(dot(N,V),0.,1.),3.);outgoingLight+=(diffuseColor.rgb*.8+.06)*vec3(1.,.9,.8)*rm*${opt.rim}*(.4+.6*max(0.,N.y+.4));` : ''}\n#include <opaque_fragment>`);
+      .replace('#include <opaque_fragment>', `vec3 N=normalize(normal),V=normalize(vViewPosition);${cloth ? 'if(abs(vMR.x)<.01&&abs(vMR.y-.5)<.012){float w=clamp(N.y*.3+.7,0.,1.);outgoingLight=outgoingLight*1.06+diffuseColor.rgb*vec3(.2,.085,.05)*w;}' : ''}${opt.fx || ''}${opt.rim ? `float rm=pow(1.-clamp(dot(N,V),0.,1.),3.);outgoingLight+=(diffuseColor.rgb*.8+.06)*vec3(1.,.9,.8)*rm*${opt.rim}*(.4+.6*max(0.,N.y+.4));` : ''}\n#include <opaque_fragment>`);
   }; m.customProgramCacheKey = () => 'pbr' + (opt.key || '') + (cloth ? 'c' : '') + lite; return m;
 }
 export const gunMat = pbr();
@@ -61,7 +104,7 @@ const lin = new THREE.Color(), ck = (r, g, b) => Math.round(r * 999) + ',' + Mat
 const ROLE = { [INK]: 'body', [SALT]: 'trim', [SEA]: 'body', [PER]: 'trim', '#ef7a45': 'brass', '#6bbdb4': 'trim', '#d8cfbd': 'body', '#ddd4c2': 'body', '#b8ae9b': 'dark', [WOOD]: 'wood', [DW]: 'wood', [IRON]: 'metal', [IR2]: 'dark', [BR]: 'brass', [ROPE]: 'brass', '#a87a2e': 'dark', [RUB]: 'dark', [STEEL]: 'metal', [CREAM]: 'trim', [DEEP]: 'dark' }, cache = {};
 // 탄창(1)과 노리쇠·슬라이드(2)를 따로 움직이려고 조각을 나눔
 function split(b, ok) { const id = []; for (let i = 0; i < b.p.length / 3; i++) if (ok(b.w[i * 3])) id.push(i); if (!id.length) return null; const g = new THREE.BufferGeometry(), put = (n, A, k) => { const o = new Float32Array(id.length * k); id.forEach((v, i) => { for (let q = 0; q < k; q++) o[i * k + q] = A[v * k + q]; }); g.setAttribute(n, new THREE.BufferAttribute(o, k)); }; put('position', b.p, 3); put('normal', b.n, 3); put('color', b.c, 3); put('mr', b.mr, 2); return g; }
-export function gunGeo(i, skin = 0) { const k = i + ':' + skin; if (!cache[k]) { const b = new Build(true), P = SKINS[skin]?.pal; if (P) b.pal = Object.fromEntries(Object.entries(ROLE).map(([c, r]) => [c, P[r]])); const z = GUNS[i](b); b.finish(.0055, 7, ruleOf(P ? Object.entries(P).map(([r, c]) => [c, KIND[r]]) : Object.entries(ROLE).map(([c, r]) => [c, KIND[r]]), KIND.metal)); const geo = b.geo(), move = split(b, (w) => w === 0), mag = split(b, (w) => w === 1), slide = split(b, (w) => w === 2); cache[k] = { geo, still: move, mag, slide, muzzle: z }; } return cache[k]; }
+export function gunGeo(i, skin = 0, lo = false) { const k = i + ':' + skin + (lo ? 'l' : ''); if (!cache[k]) { const b = new Build(true), P = SKINS[skin]?.pal; b.lo = lo; if (P) b.pal = Object.fromEntries(Object.entries(ROLE).map(([c, r]) => [c, P[r]])); const z = GUNS[i](b); b.finish(.0055, 7, ruleOf(P ? Object.entries(P).map(([r, c]) => [c, KIND[r]]) : Object.entries(ROLE).map(([c, r]) => [c, KIND[r]]), KIND.metal)); const geo = b.geo(), move = split(b, (w) => w === 0), mag = split(b, (w) => w === 1), slide = split(b, (w) => w === 2); cache[k] = { geo, still: move, mag, slide, muzzle: z }; } return cache[k]; }
 // 스킨 표면 효과: 물결, 갈라진 불빛, 자개, 단청, 번지는 색
 export const skinTime = { value: 0 };
 const FX = [null,
@@ -82,14 +125,14 @@ const PIVOT = [[0, .92, 0], [0, 1.06, 0], [0, 1.53, 0], [0, 1.41, 0], [-.095, .9
 const FACE = [{ jaw: .34, nose: 1, lip: '#b4705c' }, { jaw: .46, nose: .8, lip: '#c86f72', iris: '#7a62b8', brow: '#8d84a8' }, { jaw: .24, nose: 1.15, lip: '#8d5646', iris: '#5a3a22', brow: '#33241d' }, { jaw: .42, nose: .85, lip: '#b8473c', iris: '#8a4a1c', brow: '#3a1a14' }, { jaw: .3, nose: 1, lip: '#8a5a48' }];
 function sculpt(b, i) {
   const F = FACE[i], C = new THREE.Color(SKIN[i]), LIP = new THREE.Color(F.lip), BL = new THREE.Color(SKIN[i]).lerp(new THREE.Color('#d9543f'), .4), G = (x, y, a, c, sx, sy) => Math.exp(-(((x - a) / sx) ** 2) - ((y - c) / sy) ** 2), two = (x, ...q) => G(Math.abs(x), ...q);
-  const U = b.lo ? 16 : 56, V = b.lo ? 14 : 44, P = [], K = [];
+  const U = b.lo ? 16 : 72, V = b.lo ? 14 : 96, P = [], K = [];
   for (let v = 0; v <= V; v++) for (let u = 0; u <= U; u++) {
     const s = u / U * 2 - 1, ph = Math.PI * Math.sign(s) * Math.abs(s) ** 1.7, tv = v / V, th = Math.PI * (tv + .07 * Math.sin(tv * Math.PI * 2)), st = Math.sin(th); let y = 1.668 + Math.cos(th) * (th > 1.57 ? .152 : .135), x = st ** .86 * Math.sin(ph) * .111, z = -(st ** .86) * Math.cos(ph) * .122;
     const t = Math.max(0, (1.648 - y) / .13); x *= 1 - F.jaw * Math.min(1.1, t) ** 1.35; if (z > 0) z *= 1 - .4 * Math.min(1, t); else z *= 1 + .03 * t - .16 * Math.max(0, t - .75); if (y > 1.72 && z < 0) z *= 1 - (y - 1.72) * 1.1;
     const f = Math.min(1, Math.max(0, -Math.cos(ph) * -1.35 - .15)); let d = 0;
     d += (G(x, y, 0, 1.652, .0095, .034) * .017 + G(x, y, 0, 1.6235, .0125, .0125) * .021 + two(x, y, .0125, 1.6185, .0075, .0075) * .009) * F.nose; d -= G(x, y, 0, 1.606, .012, .005) * .004; d -= two(x, y, .042, 1.659, .0215, .0135) * .0125; d += two(x, y, .04, 1.687, .027, .0085) * .0065; d += two(x, y, .058, 1.628, .022, .018) * .0045; d -= two(x, y, .05, 1.592, .018, .02) * .004;
     d += G(x, y, 0, 1.588, .025, .005) * .0052 + G(x, y, 0, 1.5745, .021, .0056) * .006; d -= G(x, y, 0, 1.5815, .031, .0024) * .005; d -= G(x, y, 0, 1.5635, .017, .005) * .003; d += G(x, y, 0, 1.544, .02, .013) * .0085; z -= d * f; P.push(new THREE.Vector3(x, y, z));
-    const c = C.clone(), lip = Math.min(1, (G(x, y, 0, 1.588, .0245, .0042) + G(x, y, 0, 1.5748, .021, .005)) * 1.3) * f; c.lerp(BL, .28 * f * (two(x, y, .056, 1.622, .022, .016) + .7 * G(x, y, 0, 1.622, .012, .01)) + .15 * two(x, y, .1, 1.65, .02, .03)); c.lerp(LIP, lip * .7); c.multiplyScalar(1 - .22 * f * two(x, y, .042, 1.668, .02, .009) - .5 * f * G(x, y, 0, 1.5815, .028, .0019) - .25 * f * two(x, y, .009, 1.6135, .0035, .0028)); K.push(c);
+    const c = C.clone(), lip = Math.min(1, (G(x, y, 0, 1.588, .0245, .0042) + G(x, y, 0, 1.5748, .021, .005)) * 1.3) * f; c.lerp(BL, .28 * f * (two(x, y, .056, 1.622, .022, .016) + .7 * G(x, y, 0, 1.622, .012, .01)) + .15 * two(x, y, .1, 1.65, .02, .03)); c.lerp(LIP, Math.min(1, Math.max(0, lip * 1.7 - .35)) * .8); c.multiplyScalar(1 - .22 * f * two(x, y, .042, 1.668, .02, .009) - .5 * f * G(x, y, 0, 1.5815, .028, .0019) - .25 * f * two(x, y, .009, 1.6135, .0035, .0028)); K.push(c);
   }
   const g = new THREE.BufferGeometry(), id = []; for (let v = 0; v < V; v++) for (let u = 0; u < U; u++) { const a = v * (U + 1) + u, c = a + U + 1; id.push(a, a + 1, c, a + 1, c + 1, c); } g.setAttribute('position', new THREE.Float32BufferAttribute(P.flatMap((p) => [p.x, p.y, p.z]), 3)); g.setIndex(id); g.computeVertexNormals(); const N = g.attributes.normal; let flip = 0; for (let k = 0; k < P.length; k += 97) flip += N.getX(k) * P[k].x + N.getZ(k) * P[k].z; const sg = flip < 0 ? -1 : 1;
   for (let k = 0; k < id.length; k += 3) { const T = sg > 0 ? [id[k], id[k + 1], id[k + 2]] : [id[k], id[k + 2], id[k + 1]]; for (const q of T) { b.p.push(P[q].x, P[q].y, P[q].z); b.n.push(N.getX(q) * sg, N.getY(q) * sg, N.getZ(q) * sg); b.c.push(K[q].r, K[q].g, K[q].b); b.w.push(2, 2, 1); b.e.push(-1); } }
@@ -172,11 +215,11 @@ const HAIR = new Set(['#1d2233', '#e9e3f4', '#4a3226', '#4a2018']), FIRM = new S
 const organic = (color) => {
   if (HAIR.has(color)) return { seg: 44, step: .02, f: (r, t, k) => { const m = Math.min(r[3], r[4]); return m < .02 ? 0 : (Math.sin(t * 17 + r[1] * 21 + Math.sin(t * 5) * 1.4) * .0034 + Math.sin(t * 9 - r[1] * 13) * .003) * Math.min(1, m / .08) * Math.min(1, 6 * Math.min(k, 1 - k) + .25); } };
   if (SKIN.includes(color) || FIRM.has(color)) return { seg: 22 };
-  return { seg: 30, step: .021, f: (r, t, k) => { const m = Math.min(r[3], r[4]); if (m < .03) return 0; const [x, y, z] = r, J = (c, w) => Math.exp(-(((y - c) / w) ** 2)), arm = Math.abs(x) > .17 && y > 1.1 ? .75 : 0, a = .2 + J(.5, .09) * .9 + J(.33, .05) * .7 + J(.88, .07) * .6 + J(1.07, .06) * .8 + arm + J(1.36, .05) * .25; const s = Math.sin((y * 1.2 + z * .7) * 92 + Math.sin(t * 2 + y * 17 + x * 31) * 2.6 + Math.cos(t + x * 9) * 1.6), v = Math.sin(t * 3 + y * 34 + x * 40); return ((s > 0 ? s : s * .45) * .0052 + v * .003) * a * Math.min(1, m / .055) * Math.min(1, 5 * Math.min(k, 1 - k) + .15); } };
+  return { seg: 30, step: .021, f: (r, t, k) => { const m = Math.min(r[3], r[4]); if (m < .03) return 0; const [x, y, z] = r, J = (c, w) => Math.exp(-(((y - c) / w) ** 2)), arm = Math.abs(x) > .17 && y > 1.1 ? .38 : 0, a = .2 + J(.5, .09) * .9 + J(.33, .05) * .7 + J(.88, .07) * .6 + J(1.07, .06) * .8 + arm + J(1.36, .05) * .25; const s = Math.sin((y * 1.2 + z * .7) * 92 + Math.sin(t * 2 + y * 17 + x * 31) * 2.6 + Math.cos(t + x * 9) * 1.6), v = Math.sin(t * 3 + y * 34 + x * 40); return ((s > 0 ? s : s * .45) * .0052 + v * .003) * a * Math.min(1, m / .055) * Math.min(1, 5 * Math.min(k, 1 - k) + .15); } };
 };
 const geos = [];
 function charGeo(i, lo) {
-  const gk = i + (lo ? 10 : 0); if (geos[gk]) return geos[gk]; const b = new Build(true); b.lo = lo; b.org = organic; b.round = !lo; limbs(b, i); if (!lo) tailor(b, i); kit(b, i); const h0 = b.p.length; face(b, i); HEADS[i](b, CHARS[i]); for (let k = h0; k < b.p.length; k += 3) { b.p[k] *= .9; b.p[k + 1] = 1.5 + (b.p[k + 1] - 1.5) * .9; b.p[k + 2] *= .9; } for (let k = 0; k < b.e.length; k++) if (b.e[k] < 0) b.e[k] = 0; b.finish(.017, 8, ruleOf([...[BR, '#e8b63c', '#c99c34', '#ffd76a', '#b98a38'].map((c) => [c, [1, .28, .4]]), ...['#5a6472', '#8d97a5', IRON, IR2].map((c) => [c, [.9, .35, .5]]), ...SKIN.map((c) => [c, [0, .5, 0]]), ...[DW, '#5d4332', '#8a6a4c', '#6b4632', '#8a5c42', '#5a4434', '#3a2a26', '#15323f', '#5a2415', '#2b2124'].map((c) => [c, [0, .52, .2]]), ...['#8feaf0', '#8feaf0'].map((c) => [c, [0, .08, 0]]), ...['#1d2233', '#4a2018', '#e9e3f4', '#4a3226', '#2b3450'].map((c) => [c, [0, .42, 0]])], [0, .86, 0])); shadeBody(b); const g = b.geo(true), h = g.clone(), p = h.attributes.position, n = h.attributes.normal, acc = new Map(), key = (k) => `${p.getX(k).toFixed(3)},${p.getY(k).toFixed(3)},${p.getZ(k).toFixed(3)}`, keys = [];
+  const gk = i + (lo ? 10 : 0); if (geos[gk]) return geos[gk]; const b = new Build(true); b.lo = lo; b.org = organic; b.round = !lo; limbs(b, i); if (!lo) tailor(b, i); kit(b, i); const h0 = b.p.length; face(b, i); HEADS[i](b, CHARS[i]); for (let k = h0; k < b.p.length; k += 3) { b.p[k] *= .9; b.p[k + 1] = 1.5 + (b.p[k + 1] - 1.5) * .9; b.p[k + 2] *= .9; } b.finish(.017, 8, ruleOf([...[BR, '#e8b63c', '#c99c34', '#ffd76a', '#b98a38'].map((c) => [c, [1, .28, .4]]), ...['#5a6472', '#8d97a5', IRON, IR2].map((c) => [c, [.9, .35, .5]]), ...SKIN.map((c) => [c, [0, .5, 0]]), ...[DW, '#5d4332', '#8a6a4c', '#6b4632', '#8a5c42', '#5a4434', '#3a2a26', '#15323f', '#5a2415', '#2b2124'].map((c) => [c, [0, .52, .2]]), ...['#8feaf0', '#8feaf0'].map((c) => [c, [0, .08, 0]]), ...['#1d2233', '#4a2018', '#e9e3f4', '#4a3226', '#2b3450'].map((c) => [c, [0, .42, 0]])], [0, .86, 0])); shadeBody(b); const g = b.geo(true), h = g.clone(), p = h.attributes.position, n = h.attributes.normal, acc = new Map(), key = (k) => `${p.getX(k).toFixed(3)},${p.getY(k).toFixed(3)},${p.getZ(k).toFixed(3)}`, keys = [];
   for (let k = 0; k < p.count; k++) { const q = key(k); keys.push(q); const a = acc.get(q) || [0, 0, 0]; a[0] += n.getX(k); a[1] += n.getY(k); a[2] += n.getZ(k); acc.set(q, a); } for (let k = 0; k < p.count; k++) { const a = acc.get(keys[k]), l = Math.hypot(...a) || 1; p.setXYZ(k, p.getX(k) + a[0] / l * .008, p.getY(k) + a[1] / l * .008, p.getZ(k) + a[2] / l * .008); }
   h.deleteAttribute('normal'); h.deleteAttribute('color'); h.deleteAttribute('mr'); return (geos[gk] = { g, h });
 }
@@ -188,17 +231,19 @@ const SUND = (() => { const v = [-42, 50, 34], l = Math.hypot(...v); return v.ma
 const shadowMat = (() => { const m = new THREE.MeshBasicMaterial({ color: '#1a2036', transparent: true, opacity: .5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp, side: THREE.DoubleSide }); m.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <project_vertex>', `vec4 wp=modelMatrix*vec4(transformed,1.);float gy=modelMatrix[3][1]+.02;float hh=max(0.,wp.y-gy);wp.xyz-=vec3(${SUND.map((v) => (v / SUND[1]).toFixed(4)).join(',')})*hh;wp.y=gy;vec4 mvPosition=viewMatrix*wp;gl_Position=projectionMatrix*mvPosition;`); }; return m; })();
 const sphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.6);
 
+// 가까이서 쓰는 촘촘한 모양을 한가할 때 하나씩 미리 만듦
+export const prepare = () => { if (lite) return false; const i = [0, 1, 2, 3, 4].find((q) => !geos[q]); if (i === undefined) return false; charGeo(i); return true; };
 export class Figure {
   constructor(char, side) {
-    this.char = char; this.side = side; const { g } = charGeo(char), { h } = charGeo(char, true), root = this.root = new THREE.Group();
+    this.char = char; this.side = side; this.lo = !!lite; const { g } = charGeo(char, !!lite), { h } = charGeo(char, true), root = this.root = new THREE.Group();
     const B = this.b = PIVOT.map(() => new THREE.Bone()), par = [-1, 0, 1, 1, 0, 4, 0, 6]; this.rest = PIVOT.map((p, i) => { const q = par[i] < 0 ? [0, 0, 0] : PIVOT[par[i]]; return [p[0] - q[0], p[1] - q[1], p[2] - q[2]]; }); B.forEach((o, i) => { o.position.set(...this.rest[i]); if (par[i] >= 0) B[par[i]].add(o); });
     this.mat = charMat(); const m = this.mesh = new THREE.SkinnedMesh(g, this.mat); m.add(B[0]); m.updateMatrixWorld(true); const sk = new THREE.Skeleton(B); m.bind(sk); m.boundingSphere = sphere; root.add(m);
     if (side) { this.hull = new THREE.SkinnedMesh(h, hullMats[side]); this.hull.bind(sk, m.matrixWorld); this.hull.boundingSphere = sphere; root.add(this.hull); }
-    this.gun = new THREE.Mesh(gunGeo(1).geo, pbr({ key: 'g' })); this.gmat = this.gun.material; this.gun.position.set(.115, -.095, -.375); B[3].add(this.gun); this.w = 1; this.phase = 0; this.dead = 0; this.kick = 0; this.rev = false; this.light = 1;
+    this.gun = new THREE.Mesh(gunGeo(1, 0, true).geo, pbr({ key: 'g' })); this.gmat = this.gun.material; this.gun.position.set(.115, -.095, -.375); B[3].add(this.gun); this.w = 1; this.phase = 0; this.dead = 0; this.kick = 0; this.rev = false; this.light = 1;
   }
-  lod(lo) { lo = !!lo; if (lo !== this.lo) { this.lo = lo; this.mesh.geometry = charGeo(this.char, lo).g; } }
+  lod(lo) { lo = !!lo || !geos[this.char]; if (lo !== this.lo) { this.lo = lo; this.mesh.geometry = charGeo(this.char, lo).g; } }
   shade(on) { if (on && !this.shadow) { const h = charGeo(this.char, true).h; this.shadow = new THREE.SkinnedMesh(h, shadowMat); this.shadow.bind(this.mesh.skeleton, this.mesh.matrixWorld); this.shadow.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 3.5); this.shadow.renderOrder = 1; this.root.add(this.shadow); this.gsh = new THREE.Mesh(this.gun.geometry, shadowMat); } if (this.shadow) this.shadow.visible = !!on; }
-  setGun(i, k = 0) { if (i !== this.w || k !== this.k) { this.w = i; this.k = k; this.gun.geometry = gunGeo(i, k).geo; this.gun.material = k ? gunMatOf(k) : this.gmat; } }
+  setGun(i, k = 0) { if (i !== this.w || k !== this.k) { this.w = i; this.k = k; this.gun.geometry = gunGeo(i, k, true).geo; this.gun.material = k ? gunMatOf(k) : this.gmat; } }
   reveal(on) { if (on === this.rev || !this.side) return; this.rev = on; this.hull.material = on ? hullMats.reveal : hullMats[this.side]; this.hull.renderOrder = on ? 5 : 0; }
   lit(v, dt) { this.light += (v - this.light) * Math.min(1, dt * 8); this.mat.color.setRGB(this.light, this.light * .97 + .03, this.light * .9 + .1); this.gmat.color.copy(this.mat.color); }
   dispose() { this.mat.dispose(); this.gmat.dispose(); this.mesh.skeleton.dispose(); }
@@ -219,7 +264,7 @@ function armGeo(w, char) {
   // 손가락: 마디 셋, 손등 쪽 보호대
   const finger = (b, pts, R, col = tip) => { const n = pts.length; b.loft(glove, pts.slice(0, 2).map((p) => [...p, R * 1.12, R * 1.12]).concat([[...pts[1].map((v, i) => v * .55 + pts[2][i] * .45), R * 1.1, R * 1.1]]), 10); b.loft(col, [[...pts[1].map((v, i) => v * .6 + pts[2][i] * .4), R * .96, R * .96], ...pts.slice(2).map((p, i) => [...p, R * (i === n - 3 ? .86 : 1), R * (i === n - 3 ? .86 : 1)])], 10); b.ball(glove, R * 1.18, ...pts[1], 1, 1, 1, 10); b.ball(col, R * .87, ...pts[n - 1], 1, 1, 1, 8); };
   const arm = (b, W, E, S) => { // 손목, 팔꿈치 앞, 어깨 쪽
-    const m = (t) => (t < 1 ? W.map((v, i) => v + (E[i] - v) * t) : E.map((v, i) => v + (S[i] - v) * (t - 1))), R = (t, k) => [...m(t), .036 * big * k, .034 * big * k];
+    const m = (t) => (t < 1 ? W.map((v, i) => v + (E[i] - v) * t) : E.map((v, i) => v + (S[i] - v) * (t - 1))), thin = long || !w ? 1 : .84, R = (t, k) => [...m(t), .036 * big * k * thin, .034 * big * k * thin];
     b.loft(glove, [[...m(-.05), .029 * big, .026 * big], R(.06, .92), R(.2, .98), R(.26, 1.02)], 18); b.loft(pad, [R(.08, 1.0), R(.1, 1.05), R(.17, 1.05), R(.19, 1.0)], 18); b.loft(BR, [R(.255, 1.05), R(.27, 1.1), R(.3, 1.1), R(.315, 1.05)], 18);
     if (bare) b.loft(sk, [R(.28, .93), R(.45, 1.06), R(.7, 1.22), R(1, 1.34)], 18); else b.loft(top, [R(.28, .98), R(.34, 1.16), R(.4, 1.12), R(.5, 1.2), R(.56, 1.17), R(.7, 1.32), R(.76, 1.28), R(1, 1.46)], 18);
     b.loft(top, bare ? [R(1, 1.36), R(1.02, 1.62), R(1.07, 1.66), R(1.12, 1.6), R(1.5, 1.8), R(2, 1.95)] : [R(1, 1.46), R(1.5, 1.75), R(2, 1.95)], 18);

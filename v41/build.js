@@ -32,7 +32,7 @@ export class Build {
     return this;
   }
   box(color, w, h, d, x, y, z, rx, ry, rz) { return this.add(this.fine && !this.lo ? chamferBox(w, h, d) : new THREE.BoxGeometry(w, h, d), color, x, y, z, rx, ry, rz); }
-  cyl(color, r1, r2, h, x, y, z, rx, ry, rz, seg = 10) { return this.add(new THREE.CylinderGeometry(r1, r2, h, seg), color, x, y, z, rx, ry, rz); }
+  cyl(color, r1, r2, h, x, y, z, rx, ry, rz, seg = 10) { if (this.lo) seg = Math.max(5, seg * .5 | 0); return this.add(new THREE.CylinderGeometry(r1, r2, h, seg), color, x, y, z, rx, ry, rz); }
   ball(color, r, x, y, z, sx = 1, sy = 1, sz = 1, seg = 14) { if (this.lo) seg = Math.max(5, seg * .5 | 0); return this.add(new THREE.SphereGeometry(r, seg, Math.max(6, seg * .7 | 0)), color, x, y, z, 0, 0, 0, sx, sy, sz); }
   // 넘치지 않는 3차 곡선으로 고리를 촘촘하게
   fill(rings, step) {
@@ -81,7 +81,7 @@ export class Build {
     for (let i = 0; i < n; i++) {
       const c = i * 3, x = P[c], y = P[c + 1], z = P[c + 2], nx = N[c], ny = N[c + 1], nz = N[c + 2], key = K(x, y, z) + ':' + Math.round(nx * 3) + Math.round(ny * 3) + Math.round(nz * 3); let ao = memo.get(key);
       if (ao === undefined) { let s = 0, w = 0; for (const d of D) { const q = d[0] * nx + d[1] * ny + d[2] * nz; if (q < .2) continue; w += q; let hit = 0; for (let k = 2.3; k <= near; k += 1) if (occ.has(K(x + nx * cell * 1.2 + d[0] * cell * k, y + ny * cell * 1.2 + d[1] * cell * k, z + nz * cell * 1.2 + d[2] * cell * k))) { hit = 1 - k / (near * 1.3); break; } s += hit * q; } ao = 1 - .85 * s / (w || 1); memo.set(key, ao); }
-      const [m, rg, wear] = rule(this.c[c], this.c[c + 1], this.c[c + 2]); mr[i * 2] = m; mr[i * 2 + 1] = rg - this.e[i] * .12; const l = (m === 0 && rg === .5 ? ao * .35 + .65 : ao) * (1 + this.e[i] * wear); for (let k = 0; k < 3; k++) this.c[c + k] = this.c[c + k] * l + this.e[i] * wear * .02;
+      const face = this.e[i] < 0; if (face) this.e[i] = 0; const [m, rg, wear] = face ? [0, .5, 0] : rule(this.c[c], this.c[c + 1], this.c[c + 2]); mr[i * 2] = m; mr[i * 2 + 1] = rg - this.e[i] * .12; const l = (m === 0 && rg === .5 ? ao * .22 + .78 : ao) * (1 + this.e[i] * wear); for (let k = 0; k < 3; k++) this.c[c + k] = this.c[c + k] * l + this.e[i] * wear * .02;
     }
     this.mr = mr; return this;
   }
