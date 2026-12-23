@@ -2,453 +2,158 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>협동 디펜스</title>
+<title>만조: 5대5 전술 슈팅</title>
+<meta name="claude:search" content="만조는 브라우저에서 하는 오리지널 5대5 1인칭 전술 슈팅 게임(FPS)이다. 해 질 녘 염전 마을에서 공격 팀은 조수핵을 설치하고 수비 팀은 막는다. 라운드마다 무기를 사고, 인물 다섯 명의 기술을 쓰며, 혼자 봇과 겨루거나 방 코드로 친구와 함께 한다.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=IBM+Plex+Sans+KR:wght@400;600&display=swap">
 <style>
-  * { box-sizing: border-box; }
-  body { margin: 0; font-family: system-ui, -apple-system, 'Malgun Gothic', sans-serif; background: #1b1f2a; color: #eee; }
-  button { font: inherit; cursor: pointer; border: 0; border-radius: 8px; padding: 8px 12px; background: #3d4a66; color: #fff; }
-  button:hover:not(:disabled) { background: #52618a; }
-  button:disabled { opacity: .45; cursor: default; }
-  button.primary { background: #2e7d32; } button.primary:hover { background: #388e3c; }
-  input { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid #445; background: #0f121a; color: #fff; }
-  #lobby { max-width: 380px; margin: 10vh auto; padding: 28px; background: #252b3a; border-radius: 16px; text-align: center; }
-  #lobby h1 { margin: 0 0 6px; } #lobby p { color: #9aa; margin: 0 0 20px; }
-  #lobby .row { display: flex; gap: 8px; margin-top: 10px; } #lobby .row > * { flex: 1; min-width: 0; }
-  #codeInput { text-transform: uppercase; letter-spacing: 4px; text-align: center; }
-  #err { color: #ff8a80; min-height: 1.4em; margin-top: 12px; }
-  #game { display: none; padding: 12px; gap: 12px; justify-content: center; align-items: flex-start; flex-wrap: wrap; }
-  #board { position: relative; }
-  canvas { display: block; background: #2f5d34; border-radius: 10px; max-width: calc(100vw - 24px); height: auto; }
-  #overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(0,0,0,.55); border-radius: 10px; gap: 12px; text-align: center; }
-  #overlay .big { font-size: 28px; font-weight: 700; }
-  #side { width: 290px; display: flex; flex-direction: column; gap: 10px; }
-  .card { background: #252b3a; border-radius: 12px; padding: 12px; }
-  .card h3 { margin: 0 0 8px; font-size: 14px; color: #9ab; font-weight: 600; }
-  #roomCode { font-size: 26px; letter-spacing: 6px; font-weight: 700; color: #ffd740; }
-  .stats { display: flex; justify-content: space-between; font-size: 18px; margin-top: 6px; }
-  .towers { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  .towers button { text-align: left; font-size: 13px; padding: 8px; border: 2px solid transparent; }
-  .towers button.sel { border-color: #ffd740; }
-  .towers .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; }
-  .player { display: flex; align-items: center; gap: 6px; padding: 3px 0; font-size: 14px; }
-  .player .sw { width: 12px; height: 12px; border-radius: 3px; }
-  .player .gold { margin-left: auto; color: #ffd740; }
-  .player button { padding: 2px 6px; font-size: 12px; }
-  #chatLog { height: 140px; overflow-y: auto; font-size: 13px; line-height: 1.45; margin-bottom: 6px; }
-  #chatForm { display: flex; gap: 6px; } #chatForm input { flex: 1; min-width: 0; padding: 6px 8px; }
-  #selPanel .btns { display: flex; gap: 6px; margin-top: 8px; } #selPanel .btns button { flex: 1; }
-  .hint { font-size: 12px; color: #8a93a6; line-height: 1.5; }
-  #lobby { max-width: 560px; }
-  .jobs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 14px 0 6px; }
-  .jobs button { padding: 10px 6px; border: 2px solid transparent; background: #323a4f; line-height: 1.35; }
-  .jobs button .ic { font-size: 28px; display: block; }
-  .jobs button small { color: #aab; font-size: 11px; display: block; min-height: 2.6em; }
-  .jobs button.sel { border-color: #ffd740; background: #3d4a66; }
-  #overlay .jobs { width: min(520px, 92%); margin: 0; }
-  #overlay .jobs small:first-of-type { display: none; }
-  #overlay { gap: 8px !important; overflow-y: auto; }
-  #overlay select { font: inherit; padding: 6px 10px; border-radius: 8px; background: #0f121a; color: #fff; border: 1px solid #445; }
-  .towers { grid-template-columns: 1fr; }
-  .towers .ic { font-size: 20px; margin-right: 6px; vertical-align: middle; }
-  .statline { font-size: 13px; color: #cfd8dc; margin-top: 4px; line-height: 1.6; }
-  .statline .up { color: #69f0ae; }
-  #nextWave { font-size: 12px; color: #9ab; margin-top: 8px; line-height: 1.5; }
-  @media (max-width: 860px) {
-    #game { padding: 6px; gap: 8px; }
-    #side { width: 100%; }
-    #lobby { margin: 4vh 10px; padding: 18px; }
-    .jobs { grid-template-columns: repeat(2, 1fr); }
-    #overlay .jobs { grid-template-columns: repeat(3, 1fr); }
-    #overlay .jobs small { display: none; }
-    #overlay .jobs button { padding: 4px; }
-    #overlay .jobs button .ic { font-size: 20px; }
-    #overlay .big { font-size: 20px; }
-    #overlay { font-size: 13px; }
-    #codeInput, #nameInput, #chatInput { font-size: 16px; } /* 아이폰 자동 확대 방지 */
-  }
-  #toast { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); background: #c62828; padding: 8px 16px; border-radius: 8px; display: none; }
+:root{--navy:#1d2450;--salt:#f4efe4;--per:#f26a2e;--brass:#ffd257;--foe:#ff2f86;--sea:#58c7c0;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;background:var(--navy);color:var(--salt);font:16px/1.5 "IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+body{overflow:hidden}
+h1,h2,h3,.big{font-family:"Do Hyeon","IBM Plex Sans KR","Malgun Gothic",sans-serif;font-weight:400;margin:0;line-height:1.05}
+#cv{position:fixed;inset:0;width:100%;height:100%;display:block}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:10px;min-height:44px;padding:8px 18px}
+button:disabled{cursor:default;opacity:.5}
+:focus-visible{outline:3px solid var(--brass);outline-offset:2px}
+.pri{background:var(--per);color:#1a1030;font-weight:600;font-size:18px}.pri:hover:enabled{background:#ff8248}
+.sec{background:var(--salt);color:var(--navy);font-weight:600}.sec:hover:enabled{background:#fff}
+.ghost{background:transparent;box-shadow:inset 0 0 0 2px rgba(244,239,228,.45)}.ghost:hover{background:rgba(244,239,228,.12)}
+input[type=text],input[type=tel]{background:var(--salt);color:var(--navy);border:0;border-radius:10px;height:46px;padding:0 14px;width:100%}
+input::placeholder{color:#6d6f8c}
+select{background:#2c3566;border:0;border-radius:10px;height:44px;padding:0 12px;width:100%}
+input[type=range]{width:100%;accent-color:var(--per);height:30px}
+#load{position:fixed;inset:0;display:grid;place-items:center;background:var(--navy);z-index:20;font-size:20px;padding:24px;text-align:center}
+body:not([data-screen=menu]) #menu,body:not([data-screen=room]) #room,body:not([data-screen=game]) #hud{display:none}
+
+#menu,#room{position:fixed;inset:0;overflow:auto;background:linear-gradient(90deg,rgba(24,29,68,.95) 0,rgba(24,29,68,.88) 34%,rgba(24,29,68,0) 62%)}
+.col{width:min(500px,100%);padding:clamp(18px,3.6vh,44px) clamp(16px,3vw,48px);display:grid;gap:clamp(12px,2vh,20px)}
+#menu h1{font-size:clamp(64px,11vh,104px);color:var(--salt);display:flex;align-items:flex-end;gap:14px}
+#menu h1 small{font:400 16px/1.35 "IBM Plex Sans KR","Malgun Gothic",sans-serif;padding-bottom:10px;color:#d5d3e6}
+#chars{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+#chars button{padding:0;background:var(--c);overflow:hidden;display:grid;position:relative;opacity:.78}
+#chars button[aria-pressed=true]{opacity:1;box-shadow:0 0 0 4px var(--brass)}
+#chars img{width:100%;display:block;aspect-ratio:15/17;object-fit:cover}
+#chars span{position:absolute;inset:auto 0 0;background:rgba(20,22,52,.78);font-size:14px;padding:2px}
+.play{display:grid;gap:10px}.play .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.join{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+#joinCode{text-transform:uppercase;letter-spacing:.2em;font-weight:600}#joinCode::placeholder{letter-spacing:0;text-transform:none;font-weight:400}
+.opt{display:grid;grid-template-columns:1fr 1fr;gap:10px 16px}.opt label{display:grid;font-size:14px;color:#d5d3e6}
+label b{float:right;color:var(--salt)}
+#err{color:#ffb59a;min-height:0;margin:0}#err:empty{display:none}
+#who{position:fixed;right:clamp(16px,3vw,44px);bottom:clamp(16px,3vh,36px);width:min(330px,34vw);display:grid;gap:10px;background:rgba(24,29,68,.86);border-radius:16px;padding:18px}
+#who h2{font-size:38px;display:flex;align-items:baseline;gap:10px}#who h2 span{font:400 15px "IBM Plex Sans KR","Malgun Gothic",sans-serif;color:#d5d3e6}#cLine{margin:0;color:var(--brass)}
+#cAb{display:grid;gap:10px}.ab{display:grid;grid-template-columns:32px 1fr;gap:10px}.ab p{margin:0;font-size:14px;line-height:1.4;color:#dcdaea}
+.key{display:inline-grid;place-items:center;min-width:28px;height:28px;border-radius:7px;background:var(--salt);color:var(--navy);font-size:15px;padding:0 6px}
+details summary{cursor:pointer;padding:8px 0;font-weight:600}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:15px;align-items:center;margin:4px 0 0}.keys dt{display:flex;gap:4px}.keys dd{margin:0}
+@media(max-width:900px){#who{position:static;width:auto;margin:0 16px 24px}#menu,#room{background:rgba(24,29,68,.88)}.col{width:100%}}
+
+#room .col{width:min(620px,100%)}#code{font-size:clamp(64px,12vh,110px);letter-spacing:.1em;color:var(--brass)}
+.teams{display:grid;grid-template-columns:1fr 1fr;gap:14px}.teams h3{font-size:22px;margin-bottom:8px}.slot{display:grid;grid-template-columns:44px 1fr;align-items:center;background:rgba(244,239,228,.12);border-radius:10px;height:52px;margin-bottom:6px;padding:0 10px 0 6px;overflow:hidden;column-gap:8px}.slot img{grid-row:1/3;height:48px;align-self:end}.slot strong,.slot span{line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.slot strong{align-self:end}.slot span{font-size:13px;color:#d5d3e6;align-self:start}.slot.empty{display:flex;padding-left:14px;background:rgba(244,239,228,.05)}.slot.empty span{align-self:center}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+
+#hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 1px 3px rgba(15,14,40,.7);user-select:none}
+#hud>*{position:absolute}
+.full{inset:0}
+#flash{background:#fffdf3;opacity:0}#hurt{opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(214,20,70,.75) 100%)}#fogin{background:#a49dbd;opacity:0}#slow{opacity:0;background:radial-gradient(ellipse at center,transparent 50%,rgba(74,54,40,.85) 100%)}
+#top{top:12px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px}
+.pt{display:flex;gap:4px;width:190px}#pA{justify-content:flex-end}.pt img{width:34px;height:38px;object-fit:cover;object-position:50% 20%;border-radius:8px;background:rgba(29,36,80,.75);border-bottom:4px solid var(--brass)}#pB img{border-color:var(--foe)}.pt img.dead{opacity:.35;filter:grayscale(1)}
+.sc{font:400 40px/1 "Do Hyeon",sans-serif;width:44px;text-align:center}#sA{color:var(--brass)}#sB{color:#ff7fb3}
+#clock{width:108px;height:62px;border-radius:14px;background:rgba(29,36,80,.82);overflow:hidden;position:relative;text-align:center;display:grid;align-content:center}
+#tide{position:absolute;inset:0;background:#2f8f9d;transform-origin:bottom;opacity:.8}#clock[data-p=planted] #tide{background:var(--per)}#clock b{position:relative;font:400 28px/1 "Do Hyeon",sans-serif}#clock b:empty{display:none}#clock span{position:relative;font-size:13px;line-height:1.3}#clock[data-p=planted] span{font-size:16px}
+#mw{top:14px;left:14px;width:clamp(170px,26vh,260px)}#mini{width:100%;display:block;background:rgba(29,36,80,.72);border-radius:16px}#place{padding:4px 6px;font-weight:600}
+#feed{top:14px;right:14px;display:grid;justify-items:end;gap:5px}.fd{display:flex;gap:8px;align-items:center;background:rgba(29,36,80,.82);border-radius:9px;padding:3px 10px;font-size:15px;text-shadow:none}.fd.me{box-shadow:0 0 0 2px var(--salt)}.fd img{height:24px}.fd i{font-style:normal;color:#d5d3e6;font-size:13px}.fd .hd{color:var(--per);font-weight:600}.al{color:var(--brass)}.en{color:#ff7fb3}
+#vit{left:50%;bottom:16px;transform:translateX(-50%);display:flex;align-items:flex-end;gap:clamp(12px,2vw,30px)}
+#health{width:210px}#hp{font:400 50px/1 "Do Hyeon",sans-serif}#sh{font-size:14px;margin-left:8px;white-space:nowrap}.bar{height:8px;border-radius:5px;background:rgba(20,22,52,.7);overflow:hidden;margin-top:5px}.bar i{display:block;height:100%;background:var(--salt);transform-origin:left}.bar i.low{background:#ff5b6e}#shB{background:var(--sea)}.bar.s{height:5px}
+#abs{display:flex;gap:8px}.sk{width:96px;height:74px;border-radius:14px;background:rgba(29,36,80,.6);display:grid;justify-items:center;align-content:center;gap:3px;opacity:.55;text-shadow:none}.sk.on{opacity:1;background:rgba(29,36,80,.88)}.sk span{font-size:13px;line-height:1.15;white-space:nowrap}.sk .key{height:22px;min-width:22px;font-size:13px}.sk i{display:flex;gap:3px}.sk u{width:8px;height:5px;border-radius:3px;background:rgba(244,239,228,.3)}.sk u.f{background:var(--brass)}.sk.ult.on{background:var(--per);color:#1a1030}.sk.ult.on u.f{background:#1a1030}
+#ammo{width:210px;text-align:right}#am{font:400 50px/1 "Do Hyeon",sans-serif}#am.low{color:#ff8f7a}#ar{font-size:20px;margin-left:4px}#wn{font-size:15px}#cash{color:var(--brass);font-weight:600}
+#hasCore{left:50%;bottom:112px;transform:translateX(-50%);background:var(--sea);color:#10204a;border-radius:9px;padding:3px 12px;font-weight:600;font-size:14px;text-shadow:none}
+#tip{left:50%;top:62%;transform:translateX(-50%);font-size:18px;font-weight:600;white-space:nowrap}
+#prog{left:50%;top:67%;transform:translateX(-50%);width:260px;text-align:center}#prog .bar{height:12px}#progB{background:var(--brass)}
+#banner{left:50%;top:17%;transform:translate(-50%,-12px);opacity:0;transition:.25s;text-align:center;background:rgba(29,36,80,.88);border-radius:18px;padding:14px 40px;white-space:nowrap}#banner.on{opacity:1;transform:translate(-50%,0)}#banT{font-size:46px}#banS{font-size:18px}#banner.win{background:var(--brass);color:var(--navy);text-shadow:none}#banner.lose{background:#6d1744}
+#toast,#kill{left:50%;transform:translateX(-50%);opacity:0;transition:opacity .2s;white-space:nowrap}#toast.on,#kill.on{opacity:1}#kill{bottom:27%;font:400 25px "Do Hyeon",sans-serif;color:var(--brass)}
+#toast{position:fixed;bottom:140px;background:rgba(29,36,80,.92);border-radius:10px;padding:8px 18px;z-index:15;pointer-events:none}
+#cross{left:50%;top:50%;width:0;height:0;--g:6px}#cross i{position:absolute;background:var(--salt);box-shadow:0 0 0 1px rgba(20,20,50,.75)}#cross i:nth-child(1){width:2px;height:7px;left:-1px;bottom:var(--g)}#cross i:nth-child(2){width:2px;height:7px;left:-1px;top:var(--g)}#cross i:nth-child(3){height:2px;width:7px;top:-1px;right:var(--g)}#cross i:nth-child(4){height:2px;width:7px;top:-1px;left:var(--g)}#cross i:nth-child(5){width:2px;height:2px;left:-1px;top:-1px}
+#mark{left:50%;top:50%;width:26px;height:26px;margin:-13px;opacity:0;background:linear-gradient(45deg,transparent 47%,#fff 47% 53%,transparent 53%),linear-gradient(-45deg,transparent 47%,#fff 47% 53%,transparent 53%);-webkit-mask:radial-gradient(circle,transparent 5px,#000 6px);mask:radial-gradient(circle,transparent 5px,#000 6px)}#mark.on{opacity:1}#mark.head{filter:sepia(1) saturate(9) hue-rotate(-12deg);transform:scale(1.35)}
+#dirs{left:50%;top:50%}.dir{position:absolute;width:0;height:0}.dir::after{content:"";position:absolute;left:-46px;top:-150px;width:92px;height:22px;border-radius:50% 50% 0 0/100% 100% 0 0;border-top:7px solid var(--foe)}
+#scope{background:radial-gradient(circle at center,transparent 0 39.4vh,#c8963e 39.6vh 41.6vh,#7a5520 42vh 42.8vh,#0d0f22 43vh)}#scope::before,#scope::after{content:"";position:absolute;background:#171a35}#scope::before{left:50%;top:10vh;bottom:10vh;width:1.5px}#scope::after{top:50%;left:calc(50% - 40vh);width:80vh;height:1.5px}
+.tag{position:absolute;left:0;top:0;font-size:13px;text-align:center;color:var(--brass);line-height:1.2}.tag i{display:block;height:3px;background:var(--brass);margin:2px auto 0;border-radius:2px}
+
+.panel{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:16px;background:rgba(24,29,68,.86);z-index:8;padding:20px;overflow:auto;text-align:center}
+.panel h2{font-size:52px}.panel .opt{width:min(440px,88vw);text-align:left}#over h2{font-size:92px}#over.win h2{color:var(--brass)}#over.lose h2{color:#ff7fb3}#overS{font-size:44px}
+#tab{position:absolute;left:50%;top:14%;transform:translateX(-50%)}
+.board{display:grid;gap:12px;background:rgba(24,29,68,.93);border-radius:16px;padding:16px;width:min(720px,94vw);text-shadow:none;text-align:left}.board table{border-collapse:collapse;width:100%}.board th{font-weight:400;font-size:14px;padding:4px 8px;text-align:right}.board th:first-child{text-align:left;font:400 20px "Do Hyeon",sans-serif}.board td{padding:0 8px;text-align:right;height:34px;color:var(--salt);background:rgba(244,239,228,.08);border-top:2px solid rgba(24,29,68,.9)}.board td:first-child{text-align:left}.board img{height:32px;vertical-align:bottom;margin-right:8px}.board small{color:#c9c7dc;margin-left:8px}.board .dead td{opacity:.5}.board .me td{background:rgba(255,210,87,.25)}
+#buy{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(920px,95vw);max-height:92vh;overflow:auto;background:var(--salt);color:var(--navy);border-radius:18px;padding:20px 24px;z-index:9;pointer-events:auto}
+#buy header{display:flex;align-items:center;gap:20px;border-bottom:3px dashed #b9b2a4;padding-bottom:12px;margin-bottom:10px}#buy h2{font-size:36px}#buyM{font:400 30px "Do Hyeon",sans-serif;color:#b8430f;margin-left:auto}
+#buyG,#buyA{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 20px}#buyA{border-top:3px dashed #b9b2a4;margin-top:10px;padding-top:10px}
+#buy button:not(#buyX){background:none;display:grid;grid-template-columns:110px 1fr auto;gap:12px;align-items:center;text-align:left;padding:8px;min-height:74px}#buyA button:not(#buyX){grid-template-columns:1fr auto!important;min-height:54px!important}#buy button:hover:enabled{background:#ffd9b8!important}#buy button.own{opacity:1;background:#dfe3f2!important}#buy img{width:110px;filter:drop-shadow(0 1px 0 rgba(29,36,80,.4))}#buy strong{font-size:19px;margin-right:8px}#buy small{color:#5a5f86;font-size:14px}#buy p{margin:0;font-size:14px;line-height:1.35}#buy em{font:400 22px "Do Hyeon",sans-serif}#buyX{background:var(--navy);color:var(--salt)}
+@media(max-width:1000px){.pt{display:none}#health,#ammo{width:120px}.sk{width:74px}}
+@media(max-width:700px){#buyG,#buyA{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){#banner{transition:none}}
 </style>
 </head>
 <body>
+<canvas id="cv" aria-label="게임 화면"></canvas>
+<div id="load">물이 들어오는 중…</div>
 
-<div id="lobby">
-  <h1>🏰 협동 디펜스</h1>
-  <p>친구들과 같이 성을 지켜요</p>
-  <input id="nameInput" placeholder="닉네임" maxlength="12" style="width:100%">
-  <div class="jobs" id="lobbyJobs"></div>
-  <div class="row"><button class="primary" id="createBtn">방 만들기</button></div>
-  <div class="row"><input id="codeInput" placeholder="방 코드 (숫자 4자리)" type="tel" inputmode="numeric" pattern="[0-9]*" autocomplete="off"><button id="joinBtn">코드로 참여</button></div>
-  <div id="err"></div>
-  <a href="manjo/" style="display:block;margin-top:14px;padding:14px;border-radius:12px;background:#f26a2e;color:#1a1030;font-weight:700;text-decoration:none">다른 게임: 만조 (5대5 전술 슈팅)</a>
-</div>
-
-<div id="game">
-  <div id="board">
-    <canvas id="cv"></canvas>
-    <div id="overlay"></div>
+<main id="menu">
+  <div class="col">
+    <h1>만조 <small>물이 차기 전에 끝내는<br>5대5 전술 슈팅</small></h1>
+    <div id="chars" aria-label="인물 고르기"></div>
+    <div class="play">
+      <label for="name" hidden>이름</label><input id="name" type="text" maxlength="8" placeholder="이름 (8글자까지)" autocomplete="off" aria-label="이름">
+      <button id="solo" class="pri">혼자 하기 (봇 9명과)</button>
+      <div class="two"><button id="make" class="sec">방 만들기</button>
+      <div class="join"><input id="joinCode" type="tel" inputmode="numeric" maxlength="4" placeholder="방 코드" autocomplete="off" aria-label="방 코드"><button id="enter" class="sec">들어가기</button></div></div>
+      <p id="err" role="alert"></p>
+    </div>
+    <div class="opt">
+      <label>봇 실력<select data-set="level" id="s-level"><option value="0">순한 물살</option><option value="1">보통</option><option value="2">거센 물살</option></select></label>
+      <label>이기는 라운드 수<select data-set="target" id="s-target"><option value="3">3라운드 (약 5분)</option><option value="5">5라운드 (약 10분)</option><option value="7">7라운드 (약 15분)</option></select></label>
+      <label><span>마우스 감도 <b data-out="sens"></b></span><input type="range" data-set="sens" id="s-sens" min=".2" max="3" step=".05"></label>
+      <label><span>소리 <b data-out="vol"></b></span><input type="range" data-set="vol" id="s-vol" min="0" max="1" step=".05"></label>
+      <label>화질<select data-set="quality" id="s-quality"><option value="0">가볍게</option><option value="1">보통</option><option value="2">선명하게</option></select></label>
+      <label><span>시야각 <b data-out="fov"></b></span><input type="range" data-set="fov" id="s-fov" min="60" max="95" step="1"></label>
+    </div>
+    <details><summary>조작법과 규칙</summary>
+      <dl class="keys">
+        <dt><b class="key">W</b><b class="key">A</b><b class="key">S</b><b class="key">D</b></dt><dd>이동. 멈춰서 쏘면 훨씬 정확해요</dd>
+        <dt><b class="key">Shift</b></dt><dd>소리 없이 걷기</dd><dt><b class="key">C</b></dt><dd>앉기</dd><dt><b class="key">Space</b></dt><dd>뛰어오르기</dd>
+        <dt><b class="key">좌클릭</b><b class="key">우클릭</b></dt><dd>사격, 조준</dd><dt><b class="key">R</b></dt><dd>장전</dd><dt><b class="key">1</b><b class="key">2</b><b class="key">3</b></dt><dd>주무기, 보조무기, 근접</dd>
+        <dt><b class="key">Q</b><b class="key">E</b><b class="key">X</b></dt><dd>기술 둘과 궁극기</dd><dt><b class="key">F</b></dt><dd>조수핵 설치, 해제 (누르고 있기)</dd><dt><b class="key">G</b></dt><dd>조수핵 내려놓기</dd><dt><b class="key">B</b><b class="key">Tab</b></dt><dd>상점, 점수판</dd>
+      </dl>
+      <p>공격 팀은 가 또는 나 구역에 조수핵을 설치해 38초를 버티면 이깁니다. 수비 팀은 시간을 끌거나, 막거나, 해제하면 이깁니다. 정한 라운드에서 하나 모자란 만큼 치르면 공격과 수비가 바뀝니다.</p>
+    </details>
   </div>
-  <div id="side">
-    <div class="card">
-      <h3>방 코드 (친구에게 알려 주세요)</h3>
-      <div id="roomCode"></div>
-      <div class="stats"><span>❤️ <b id="lives">20</b></span><span>🌊 <b id="wave">0</b></span><span>💰 <b id="gold">0</b></span></div>
-      <button id="waveBtn" style="width:100%;margin-top:10px">다음 웨이브 시작</button>
-      <div id="nextWave"></div>
-    </div>
-    <div class="card">
-      <h3 id="towerTitle">타워 짓기 (숫자키 1~3)</h3>
-      <div class="towers" id="towerBtns"></div>
-    </div>
-    <div class="card" id="selPanel" style="display:none"></div>
-    <div class="card"><h3>플레이어</h3><div id="players"></div></div>
-    <div class="card">
-      <h3>채팅</h3>
-      <div id="chatLog"></div>
-      <form id="chatForm"><input id="chatInput" placeholder="메시지 입력 (Enter)" maxlength="120"><button>전송</button></form>
-    </div>
-    <div class="hint">빈 칸을 클릭하면 선택한 타워를 지어요. 내 타워를 클릭하면 골드로 업그레이드(U, 최대 10레벨)하거나 삭제(Delete, 70% 환급)할 수 있어요. 마우스 오른쪽 클릭이나 Esc로 선택을 취소해요. 골드 옆 🎁 버튼으로 친구에게 골드 50을 보낼 수 있어요. 방장은 게임 중에 이 창을 닫지 마세요.</div>
-  </div>
+  <aside id="who"><h2><b id="cName" style="font-weight:400"></b><span id="cJob"></span></h2><p id="cLine"></p><div id="cAb"></div></aside>
+</main>
+
+<section id="room"><div class="col">
+  <h2>방 코드</h2><div id="code" class="big"></div>
+  <div class="row"><button id="copyBtn" class="sec">코드 복사</button><button id="teamBtn" class="ghost">팀 바꾸기</button><button class="ghost leave">나가기</button></div>
+  <div class="teams"><div><h3>등대 편</h3><div id="team0"></div></div><div><h3>물결 편</h3><div id="team1"></div></div></div>
+  <button id="startBtn" class="pri">경기 시작</button><p id="waitMsg">방장이 시작하기를 기다리는 중이에요.</p>
+</div></section>
+
+<div id="hud">
+  <div id="fogin" class="full"></div><div id="slow" class="full"></div><div id="scope" class="full" hidden></div><div id="hurt" class="full"></div><div id="tags" class="full"></div>
+  <div id="cross"><i></i><i></i><i></i><i></i><i></i></div><div id="mark"></div><div id="dirs"></div>
+  <div id="flash" class="full"></div>
+  <div id="top"><div class="pt" id="pA"></div><div class="sc" id="sA"></div><div id="clock"><div id="tide"></div><b id="time"></b><span id="phase"></span></div><div class="sc" id="sB"></div><div class="pt" id="pB"></div></div>
+  <div id="mw"><canvas id="mini" width="360" height="360"></canvas><div id="place"></div></div>
+  <div id="feed"></div>
+  <div id="banner"><div id="banT" class="big"></div><div id="banS"></div></div><div id="kill"></div>
+  <div id="tip"></div><div id="prog" hidden><span id="progT"></span><div class="bar"><i id="progB"></i></div></div><div id="hasCore">조수핵을 들고 있어요</div>
+  <div id="vit"><div id="health"><span id="hp"></span><span id="sh"></span><div class="bar"><i id="hpB"></i></div><div class="bar s"><i id="shB"></i></div></div><div id="abs"></div><div id="ammo"><span id="am"></span><span id="ar"></span><div id="wn"></div><div id="cash"></div></div></div>
+  <div id="tab" hidden></div>
 </div>
-<div id="toast"></div>
-
-<script src="peerjs.min.js?v=1.5.5"></script>
-<script src="game.js?v=6"></script>
-<script>
-const $ = (id) => document.getElementById(id);
-const CELL = 40;
-let ws, myId, map, TDEF, MAXLV, state = null, prevEnemies = new Map(), lastStateAt = 0;
-let buildType = null, selTowerId = null, hover = null, ENEMY = {};
-let myJob = localStorage.getItem('td-job');
-if (!Game.JOBS[myJob]) myJob = 'archer';
-
-// 직업 선택 버튼 만들기 (대기실 / 게임 대기 화면 공용)
-function jobButtons(box, onPick) {
-  box.innerHTML = Object.entries(Game.JOBS).map(([k, j]) =>
-    `<button data-job="${k}" class="${k === myJob ? 'sel' : ''}"><span class="ic">${j.icon}</span><b>${j.name}</b><small>${j.desc}</small><small>${j.towers.map((t) => Game.TOWERS[t].icon).join(' ')}</small></button>`).join('');
-  box.onclick = (e) => {
-    const b = e.target.closest('button[data-job]'); if (!b) return;
-    myJob = b.dataset.job; localStorage.setItem('td-job', myJob);
-    box.querySelectorAll('button').forEach((x) => x.classList.toggle('sel', x === b));
-    onPick && onPick(myJob);
-  };
-}
-jobButtons($('lobbyJobs'));
-
-$('nameInput').value = localStorage.getItem('td-name') || '';
-const urlCode = new URLSearchParams(location.search).get('code');
-if (urlCode) $('codeInput').value = urlCode;
-// 숫자만 남기기 (한글·공백·하이픈 등이 섞여도 괜찮게)
-const cleanCode = (v) => String(v).replace(/[^0-9]/g, '').slice(0, 4);
-// 입력 중에는 칸 값을 건드리지 않아요 (휴대폰 키보드가 입력을 지워 버리는 문제 방지). 참여할 때 숫자만 골라 써요.
-
-// ---------- 접속 (서버 없이 PeerJS로 브라우저끼리 연결) ----------
-// 방장 브라우저가 게임을 계산하고, 친구들은 방장에게 직접 연결해요.
-const qs = new URLSearchParams(location.search);
-const PEER_OPTS = qs.get('peerhost') ? { host: qs.get('peerhost').split(':')[0], port: +qs.get('peerhost').split(':')[1], path: '/', secure: false } : {};
-const peerId = (code) => 'coopdef-room-' + code.toLowerCase();
-let peer, conn, isHost = false, localMe, localLink;
-let send = () => {};
-
-function playerName() {
-  const name = $('nameInput').value.trim() || '플레이어';
-  localStorage.setItem('td-name', name);
-  return name;
-}
-function setBusy(b, text) { $('createBtn').disabled = $('joinBtn').disabled = b; $('err').textContent = text || ''; }
-
-function hostGame(tries = 0) {
-  setBusy(true, '방을 만드는 중…');
-  const code = Game.makeCode();
-  peer = new Peer(peerId(code), PEER_OPTS);
-  peer.on('error', (e) => {
-    if (e.type === 'unavailable-id' && tries < 5) { peer.destroy(); return hostGame(tries + 1); }
-    if (!myId) setBusy(false, '연결 서버에 접속하지 못했어요. 잠시 후 다시 시도해 주세요. (' + e.type + ')');
-  });
-  peer.on('open', () => {
-    isHost = true;
-    const room = Game.newRoom(code);
-    localLink = { send: (m) => onMsg(m) };
-    localMe = { id: Game.nextPlayerId(), ws: localLink, room: null };
-    send = (m) => Game.handle(localLink, localMe, m);
-    Game.handle(localLink, localMe, { t: 'join', code, name: playerName(), job: myJob });
-
-    // 게임 루프: 탭이 잠깐 느려져도 밀린 시간만큼 따라잡아요
-    let last = performance.now(), acc = 0;
-    setInterval(() => {
-      const now = performance.now(); acc += Math.min(now - last, 2000); last = now;
-      let steps = 0;
-      while (acc >= Game.TICK) { Game.update(room, Game.TICK / 1000); acc -= Game.TICK; steps++; }
-      if (!steps) return;
-      const snap = Game.snapshot(room);
-      for (const p of room.players.values()) p.ws.send(snap);
-    }, Game.TICK);
-
-    peer.on('connection', (c) => {
-      const link = { send: (m) => c.open && c.send(m) };
-      const pm = { id: Game.nextPlayerId(), ws: link, room: null };
-      c.on('data', (d) => d && typeof d === 'object' && Game.handle(link, pm, d));
-      c.on('close', () => Game.leave(pm));
-      c.on('error', () => Game.leave(pm));
-    });
-  });
-}
-
-function joinGame(code) {
-  setBusy(true, '방에 들어가는 중…');
-  peer = new Peer(PEER_OPTS);
-  peer.on('error', (e) => {
-    if (myId) return;
-    setBusy(false, e.type === 'peer-unavailable' ? '그 코드의 방이 없어요.' : '연결하지 못했어요. (' + e.type + ')');
-    peer.destroy();
-  });
-  peer.on('open', () => {
-    conn = peer.connect(peerId(code), { serialization: 'json', reliable: true });
-    send = (m) => conn.open && conn.send(m);
-    conn.on('open', () => send({ t: 'join', code, name: playerName(), job: myJob }));
-    conn.on('data', onMsg);
-    conn.on('close', () => { if (myId) toast('방장과 연결이 끊겼어요. 방장이 나가면 게임이 끝나요.', 999999); });
-  });
-  setTimeout(() => { if (!myId && peer && !peer.destroyed) { setBusy(false, '응답이 없어요. 코드를 확인하거나 다시 시도해 주세요.'); peer.destroy(); } }, 15000);
-}
-
-$('createBtn').onclick = () => hostGame();
-$('joinBtn').onclick = () => {
-  const code = cleanCode($('codeInput').value);
-  if (code.length !== 4) return ($('err').textContent = '숫자 4자리 방 코드를 입력해 주세요.');
-  joinGame(code);
-};
-// 주의: on 핸들러가 false를 돌려주면 입력이 막혀요. 그래서 중괄호로 감싸요.
-$('codeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('joinBtn').click(); });
-
-function toast(text, ms = 1800) {
-  const t = $('toast'); t.textContent = text; t.style.display = 'block';
-  clearTimeout(toast.h); toast.h = setTimeout(() => (t.style.display = 'none'), ms);
-}
-
-function onMsg(m) {
-  if (m.t === 'error') { if (!myId) $('err').textContent = m.text; else toast(m.text); if (!myId) { setBusy(false, m.text); if (peer) peer.destroy(); } return; }
-  if (m.t === 'joined') {
-    myId = m.you; map = m.map; TDEF = m.towers; MAXLV = m.maxLevel; ENEMY = m.enemies;
-    map.pathSet = new Set(map.path);
-    $('lobby').style.display = 'none'; $('game').style.display = 'flex';
-    $('roomCode').textContent = m.code;
-    { const u = new URLSearchParams(location.search); u.set('code', m.code); history.replaceState(null, '', '?' + u); }
-    const cv = $('cv'); cv.width = map.cols * CELL; cv.height = map.rows * CELL;
-    m.chat.forEach(addChat);
-    requestAnimationFrame(draw);
-    return;
-  }
-  if (m.t === 'chat') return addChat(m);
-  if (m.t === 'state') {
-    prevEnemies = new Map((state ? state.enemies : []).map((e) => [e.id, e]));
-    state = m; lastStateAt = performance.now();
-    renderUI();
-  }
-}
-
-let shownJob = null;
-function myTowers() { const p = me(); return p ? Game.JOBS[p.job].towers : []; }
-function buildTowerButtons(job) {
-  shownJob = job;
-  const box = $('towerBtns'); box.innerHTML = '';
-  $('towerTitle').textContent = `${Game.JOBS[job].icon} ${Game.JOBS[job].name}의 타워 (숫자키 1~3)`;
-  Game.JOBS[job].towers.forEach((key, i) => {
-    const d = TDEF[key];
-    const b = document.createElement('button');
-    b.dataset.type = key;
-    b.innerHTML = `<span class="ic">${d.icon}</span>${i + 1}. <b>${d.name}</b> · 💰${d.cost}<br><small>${d.info}${d.range ? ' · 사거리 ' + d.range : ''}</small>`;
-    b.onclick = () => { buildType = key; selTowerId = null; renderUI(); };
-    box.appendChild(b);
-  });
-  if (!Game.JOBS[job].towers.includes(buildType)) buildType = Game.JOBS[job].towers[0];
-}
-function statText(type, lv) {
-  const s = Game.towerStats(type, lv), d = TDEF[type], out = [];
-  if (d.dmg) out.push(`공격력 ${s.dmg}`, `공속 ${s.rate}초`);
-  if (d.range) out.push(`사거리 ${s.range}`);
-  if (d.chain) out.push(`연쇄 ${s.chain}`);
-  if (d.dot) out.push(`독 ${s.dot}/초`);
-  if (d.execute) out.push(`처형 ${Math.round(s.execute * 100)}%`);
-  if (d.buff) out.push(`공격력 +${Math.round(s.buff * 100)}%`);
-  if (d.haste) out.push(`공속 +${Math.round(s.haste * 100)}%`);
-  if (d.income) out.push(`웨이브당 💰${s.income}`);
-  if (d.heal) out.push(`웨이브당 ❤️+${s.heal}`);
-  return out.join(' · ');
-}
-
-function me() { return state && state.players.find((p) => p.id === myId); }
-
-function renderUI() {
-  if (!state) return;
-  const my = me();
-  if (my && my.job !== shownJob) buildTowerButtons(my.job);
-  $('lives').textContent = state.lives; $('wave').textContent = `${state.wave} / ${state.maxWave}`; $('gold').textContent = my ? my.gold : 0;
-  const nx = state.next;
-  $('nextWave').textContent = state.wave >= state.maxWave ? '' : `다음 웨이브 ${nx.wave}: 적 ${nx.count}무리 · 체력 ${nx.hp}% · 속도 ${nx.speed}% · ${nx.types.join(', ')}`;
-  const wb = $('waveBtn');
-  wb.disabled = state.state !== 'playing' || state.waveActive;
-  wb.textContent = state.waveActive ? '웨이브 진행 중…' : state.state === 'playing' ? `다음 웨이브 시작 (자동 ${state.autoIn}초)` : '다음 웨이브 시작';
-  document.querySelectorAll('#towerBtns button').forEach((b) => {
-    b.classList.toggle('sel', b.dataset.type === buildType && !selTowerId);
-    b.disabled = !my || my.gold < TDEF[b.dataset.type].cost;
-  });
-
-  // 플레이어 목록
-  const plHtml = state.players.map((p) => `<div class="player"><span class="sw" style="background:${p.color}"></span>${Game.JOBS[p.job].icon} ${esc(p.name)}${p.host ? ' 👑' : ''}${p.id === myId ? ' (나)' : ''}<span class="gold">💰${p.gold}</span>${p.id !== myId ? `<button data-give="${p.id}" title="골드 50 보내기">🎁</button>` : ''}</div>`).join('');
-  if ($('players').dataset.html !== plHtml) { $('players').innerHTML = plHtml; $('players').dataset.html = plHtml; }
-
-  // 선택한 타워
-  const t = state.towers.find((t) => t.id === selTowerId);
-  const sp = $('selPanel');
-  if (!t) { selTowerId = null; sp.style.display = 'none'; sp.dataset.key = ''; }
-  else {
-    const d = TDEF[t.type], cost = Game.upgradeCost(t), refund = Game.sellValue(t), maxed = t.level >= MAXLV;
-    const key = [t.id, t.level, maxed || my.gold >= cost].join();
-    sp.style.display = 'block';
-    if (sp.dataset.key !== key) {  // 버튼이 매 틱 다시 그려지지 않게
-      sp.dataset.key = key;
-      sp.innerHTML = `<h3>선택한 타워</h3><span style="font-size:20px">${d.icon}</span> <b>${d.name}</b> Lv.${t.level} / ${MAXLV}` +
-        `<div class="statline">지금: ${statText(t.type, t.level)}</div>` +
-        (maxed ? '' : `<div class="statline up">다음: ${statText(t.type, t.level + 1)}</div>`) +
-        `<div class="btns"><button id="upBtn" class="primary" ${maxed || my.gold < cost ? 'disabled' : ''}>${maxed ? '최대 레벨' : `⬆ 업그레이드 💰${cost}`}</button><button id="sellBtn" style="background:#8e2c2c">🗑 삭제 (+💰${refund})</button></div>`;
-      $('upBtn').onclick = () => send({ t: 'upgrade', id: t.id });
-      $('sellBtn').onclick = () => { send({ t: 'sell', id: t.id }); selTowerId = null; };
-    }
-  }
-
-  // 오버레이 (대기실 / 게임 오버)
-  const ov = $('overlay');
-  const host = state.players.find((p) => p.host);
-  if (state.state === 'playing') ov.style.display = 'none';
-  else {
-    ov.style.display = 'flex';
-    const isHost = host && host.id === myId;
-    const title = state.state === 'over' ? `게임 오버 · 웨이브 ${state.wave}` : state.state === 'win' ? `🎉 승리! ${state.maxWave}웨이브 클리어` : '친구를 기다리는 중';
-    const key = [state.state, isHost, state.players.length, state.maxWave, my && my.job].join();
-    if (ov.dataset.key !== key) {
-      ov.dataset.key = key;
-      const opts = [5, 10, 20, 30, 50, 100, 150, 200].map((n) => `<option value="${n}" ${n === state.maxWave ? 'selected' : ''}>${n}웨이브</option>`).join('');
-      ov.innerHTML = `<div class="big">${title}</div><div>방 코드 <b style="color:#ffd740;letter-spacing:3px">${$('roomCode').textContent}</b> · ${state.players.length}명 접속</div>` +
-        `<div>직업 고르기</div><div class="jobs" id="ovJobs"></div>` +
-        (isHost ? `<div>목표: <select id="waveSel">${opts}</select> 까지 막으면 승리</div><button class="primary" id="startBtn">${state.state === 'lobby' ? '게임 시작' : '다시 시작'}</button>`
-                : `<div>목표 ${state.maxWave}웨이브 · 방장(${esc(host ? host.name : '')})이 시작하길 기다려요</div>`);
-      myJob = my ? my.job : myJob;
-      jobButtons($('ovJobs'), (j) => send({ t: 'job', job: j }));
-      if (isHost) {
-        $('startBtn').onclick = () => send({ t: 'start' });
-        $('waveSel').onchange = (e) => send({ t: 'maxWave', value: +e.target.value });
-      }
-    }
-  }
-}
-$('players').onclick = (e) => { const id = e.target.dataset.give; if (id) send({ t: 'give', to: +id, amount: 50 }); };
-$('waveBtn').onclick = () => send({ t: 'nextWave' });
-
-function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
-function addChat(m) {
-  const log = $('chatLog'), div = document.createElement('div');
-  div.innerHTML = `<b style="color:${m.color || '#ffd740'}">${esc(m.name)}</b> ${esc(m.text)}`;
-  log.appendChild(div); log.scrollTop = log.scrollHeight;
-}
-$('chatForm').onsubmit = (e) => { e.preventDefault(); const v = $('chatInput').value.trim(); if (v) send({ t: 'chat', text: v }); $('chatInput').value = ''; };
-
-// ---------- 입력 ----------
-function cellFromEvent(e) {
-  const cv = $('cv'), r = cv.getBoundingClientRect();
-  return { cx: Math.floor((e.clientX - r.left) / r.width * map.cols), cy: Math.floor((e.clientY - r.top) / r.height * map.rows) };
-}
-$('cv').addEventListener('mousemove', (e) => (hover = cellFromEvent(e)));
-$('cv').addEventListener('mouseleave', () => (hover = null));
-$('cv').addEventListener('click', (e) => {
-  if (!state) return;
-  const { cx, cy } = cellFromEvent(e);
-  const t = state.towers.find((t) => t.cx === cx && t.cy === cy);
-  if (t) { selTowerId = t.owner === myId ? t.id : null; if (t.owner !== myId) toast('친구의 타워예요.'); renderUI(); return; }
-  selTowerId = null;
-  if (map.pathSet.has(cx + ',' + cy) || !buildType) return;
-  send({ t: 'build', type: buildType, cx, cy });
-});
-$('cv').addEventListener('contextmenu', (e) => { e.preventDefault(); selTowerId = null; renderUI(); });
-document.addEventListener('keydown', (e) => {
-  if (e.target.tagName === 'INPUT' || !TDEF) return;
-  const keys = myTowers(), i = +e.key - 1;
-  if (keys[i]) { buildType = keys[i]; selTowerId = null; renderUI(); }
-  if (e.key === 'Escape') { selTowerId = null; renderUI(); }
-  if (selTowerId && (e.key === 'u' || e.key === 'U')) send({ t: 'upgrade', id: selTowerId });
-  if (selTowerId && (e.key === 'Delete' || e.key === 'Backspace')) { send({ t: 'sell', id: selTowerId }); selTowerId = null; }
-});
-
-// ---------- 그리기 ----------
-function draw() {
-  requestAnimationFrame(draw);
-  const cv = $('cv'), g = cv.getContext('2d');
-  g.clearRect(0, 0, cv.width, cv.height);
-
-  // 바닥 격자
-  for (let x = 0; x < map.cols; x++) for (let y = 0; y < map.rows; y++) {
-    g.fillStyle = map.pathSet.has(x + ',' + y) ? '#c8a96a' : (x + y) % 2 ? '#356b3a' : '#3a7440';
-    g.fillRect(x * CELL, y * CELL, CELL, CELL);
-  }
-  // 입구 / 성
-  const wp = map.waypoints, end = wp[wp.length - 1];
-  g.font = '26px serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText('🏰', (end[0] - 1) * CELL, end[1] * CELL);
-  g.fillText('👹', 0.5 * CELL, wp[0][1] * CELL);
-
-  if (!state) return;
-  const ownerColor = Object.fromEntries(state.players.map((p) => [p.id, p.color]));
-
-  // 타워
-  for (const t of state.towers) {
-    const d = TDEF[t.type], x = t.cx * CELL, y = t.cy * CELL;
-    g.fillStyle = ownerColor[t.owner] || '#777';
-    g.fillRect(x + 3, y + 3, CELL - 6, CELL - 6);
-    g.fillStyle = d.color;
-    g.beginPath(); g.arc(x + CELL / 2, y + CELL / 2, 15, 0, Math.PI * 2); g.fill();
-    g.font = '20px serif'; g.fillText(d.icon, x + CELL / 2, y + CELL / 2 + 1);
-    g.fillStyle = 'rgba(0,0,0,.7)'; g.fillRect(x + CELL - 17, y + CELL - 13, 15, 11);
-    g.fillStyle = '#ffd740'; g.font = 'bold 10px sans-serif'; g.fillText(t.level, x + CELL - 9.5, y + CELL - 7);
-    if (t.id === selTowerId && d.range) drawRange(g, t.cx, t.cy, Game.towerStats(t.type, t.level).range, '#ffd740');
-  }
-
-  // 지을 위치 미리 보기
-  if (hover && !selTowerId && buildType && state.state === 'playing') {
-    const blocked = map.pathSet.has(hover.cx + ',' + hover.cy) || state.towers.some((t) => t.cx === hover.cx && t.cy === hover.cy);
-    g.fillStyle = blocked ? 'rgba(255,0,0,.3)' : 'rgba(255,255,255,.3)';
-    g.fillRect(hover.cx * CELL, hover.cy * CELL, CELL, CELL);
-    if (!blocked && buildType && TDEF[buildType].range) drawRange(g, hover.cx, hover.cy, TDEF[buildType].range, '#fff');
-  }
-
-  // 적 (서버 업데이트 사이를 부드럽게 보간)
-  const k = Math.min(1, (performance.now() - lastStateAt) / 50);
-  for (const e of state.enemies) {
-    const p = prevEnemies.get(e.id) || e;
-    const ex = (p.x + (e.x - p.x) * k) * CELL, ey = (p.y + (e.y - p.y) * k) * CELL;
-    const ed = ENEMY[e.type], size = ed.size * CELL;
-    g.fillStyle = ed.color;
-    g.beginPath(); g.arc(ex, ey, size, 0, Math.PI * 2); g.fill();
-    if (e.armor) { g.strokeStyle = '#cfd8dc'; g.lineWidth = 2; g.stroke(); }
-    if (e.slow) { g.strokeStyle = '#80d8ff'; g.lineWidth = 3; g.stroke(); }
-    if (e.poison) { g.fillStyle = 'rgba(118,255,3,.45)'; g.beginPath(); g.arc(ex, ey, size * 0.6, 0, Math.PI * 2); g.fill(); }
-    if (ed.heal) { g.fillStyle = '#fff'; g.fillRect(ex - 1.5, ey - 5, 3, 10); g.fillRect(ex - 5, ey - 1.5, 10, 3); }
-    if (e.type === 'boss') { g.font = '20px serif'; g.fillText('👑', ex, ey - size - 16); }
-    g.fillStyle = '#000'; g.fillRect(ex - 14, ey - size - 8, 28, 4);
-    g.fillStyle = '#76ff03'; g.fillRect(ex - 14, ey - size - 8, 28 * Math.max(0, e.hp / e.maxHp), 4);
-  }
-
-  // 발사 효과
-  g.lineWidth = 2;
-  for (const s of state.shots) {
-    g.strokeStyle = s.c; g.beginPath();
-    g.moveTo(s.x1 * CELL, s.y1 * CELL); g.lineTo(s.x2 * CELL, s.y2 * CELL); g.stroke();
-  }
-}
-function drawRange(g, cx, cy, r, c) {
-  g.strokeStyle = c; g.lineWidth = 1.5; g.setLineDash([5, 5]);
-  g.beginPath(); g.arc((cx + .5) * CELL, (cy + .5) * CELL, r * CELL, 0, Math.PI * 2); g.stroke();
-  g.setLineDash([]);
-}
-</script>
+<div id="buy" hidden><header><h2>어판장</h2><span id="buyT"></span><span id="buyM"></span><button id="buyX">닫기 (B)</button></header><div id="buyG"></div><div id="buyA"></div></div>
+<div id="pause" class="panel" hidden><h2>잠시 멈춤</h2><p id="pauseMsg"></p><button id="resume" class="pri">돌아가기</button><div class="opt"><label><span>마우스 감도 <b data-out="sens"></b></span><input type="range" data-set="sens" id="p-sens" min=".2" max="3" step=".05"></label><label><span>소리 <b data-out="vol"></b></span><input type="range" data-set="vol" id="p-vol" min="0" max="1" step=".05"></label><label>화질<select data-set="quality" id="p-quality"><option value="0">가볍게</option><option value="1">보통</option><option value="2">선명하게</option></select></label><label><span>시야각 <b data-out="fov"></b></span><input type="range" data-set="fov" id="p-fov" min="60" max="95" step="1"></label></div><button class="ghost leave">경기 나가기</button></div>
+<div id="over" class="panel" hidden><h2 id="overT"></h2><div id="overS" class="big"></div><div id="overB"></div><div class="row"><button id="again" class="pri">한 판 더</button><button class="ghost leave">처음으로</button></div></div>
+<div id="toast" role="status"></div>
+<script type="module" src="js/main.js"></script>
 </body>
 </html>
