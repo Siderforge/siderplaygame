@@ -3,7 +3,7 @@ import * as THREE from '../lib/three.module.js';
 import * as map from './map.js';
 import { setLite, cheapTone, Figure, viewGun, coreGeo, vmat, gunGeo, gunMatOf, skinTime, TEAM } from './models.js';
 import { Build } from './build.js';
-import { faces, worldGeo, decor, LM, SUN, hash as hsh } from './world.js';
+import { faces, worldGeo, decor, decals, LM, SUN, hash as hsh } from './world.js';
 import { Post } from './post.js';
 import { WEAPONS } from './data.js';
 
@@ -12,8 +12,8 @@ function tex(size, draw) { const c = document.createElement('canvas'); c.width =
 const asset = (n) => new URL('./img/' + n + '.webp', import.meta.url).href;
 // 빛은 미리 구워 둔 그림(img/light.webp)에서 읽으므로 실시간 그림자 계산이 없습니다.
 export async function loadWorld(onStep) {
-  const L = new THREE.TextureLoader(), K = ['floor', 'wall', 'wood', 'stone'], names = [...K, ...K.map((k) => 'n_' + k), 'light', 'sky'], T = {}; let n = 0;
-  await Promise.all(names.map(async (k) => { const t = T[k] = await L.loadAsync(asset(k)); t.colorSpace = k === 'light' || k[1] === '_' ? THREE.NoColorSpace : THREE.SRGBColorSpace; if (k !== 'light') { t.wrapS = THREE.RepeatWrapping; if (k !== 'sky') t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; } onStep(++n / names.length); }));
+  const L = new THREE.TextureLoader(), K = ['floor', 'wall', 'wood', 'stone'], names = [...K, ...K.map((k) => 'n_' + k), 'light', 'sky', 'decal'], T = {}; let n = 0;
+  await Promise.all(names.map(async (k) => { const t = T[k] = await L.loadAsync(asset(k)); t.colorSpace = k === 'light' || k[1] === '_' ? THREE.NoColorSpace : THREE.SRGBColorSpace; if (k !== 'light' && k !== 'decal') { t.wrapS = THREE.RepeatWrapping; if (k !== 'sky') t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; } onStep(++n / names.length); }));
   T.light.channel = 1; T.light.generateMipmaps = false; T.light.minFilter = THREE.LinearFilter; return T;
 }
 // 맵 표면: 구운 빛에 굴곡, 하늘 반사, 햇빛 반짝임을 더함
@@ -41,6 +41,8 @@ function buildWorld(T) {
   // 구역별로 나눠 가까운 곳부터 그림: 뒤에 가려진 벽은 칠하지 않게 됨
   { const zones = new Map(), mats = {}; for (const f of list) { const k = Math.floor((f.o[0] + (f.u[0] + f.v[0]) / 2) / 18) + ',' + Math.floor((f.o[2] + (f.u[2] + f.v[2]) / 2) / 15); if (!zones.has(k)) zones.set(k, []); zones.get(k).push(f); }
     for (const L of zones.values()) { const geo = worldGeo(L); for (const k in geo) { const o = new THREE.Mesh(geo[k], mats[k] ||= worldMat(T, k)); o.matrixAutoUpdate = false; geo[k].computeBoundingSphere(); g.add(o); } } }
+  // 벽화와 포스터, 낡은 자국
+  { T.decal.anisotropy = 8; const m = new THREE.MeshBasicMaterial({ map: T.decal, lightMap: T.light, lightMapIntensity: Math.PI, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }); swap.push(m); m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('void main() {', `\nvec3 lmDecode(vec3 c){return ${LITE.value ? 'c*c*(.8+.2*c)' : 'pow(c,vec3(2.2))'}*${LM.range.toFixed(2)};}\nvoid main() {`).replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse=lmDecode(lightMapTexel.rgb);'); if (LITE.value) cheapTone(s); }; m.customProgramCacheKey = () => 'decal' + LITE.value; const o = new THREE.Mesh(decals(list), m); o.matrixAutoUpdate = false; o.renderOrder = -1; g.add(o); }
   // 장식: 꼭짓점마다 빛을 계산해 두고, 구획별로 나눠 안 보이는 곳은 그리지 않음
   const { build: b, lamps } = decor(list), n = b.p.length / 9, bins = new Map();
   for (let t = 0; t < n; t++) { const c = t * 9, x = (b.p[c] + b.p[c + 3] + b.p[c + 6]) / 3, y = (b.p[c + 1] + b.p[c + 4] + b.p[c + 7]) / 3, z = (b.p[c + 2] + b.p[c + 5] + b.p[c + 8]) / 3, nx = b.n[c], ny = b.n[c + 1], nz = b.n[c + 2], glow = b.w[c] === 9, d = nx * SUN[0] + ny * SUN[1] + nz * SUN[2], sun = d > 0 && !glow && !map.cast(x + nx * .06, y + ny * .06, z + nz * .06, ...SUN, 60).hit;

@@ -2,6 +2,7 @@
 import * as THREE from '../lib/three.module.js';
 import * as map from './map.js';
 import { Build } from './build.js';
+import { AT } from './decals.js';
 const { W, D, H, M, MAT, TINT } = map, at = (i, j) => j * W + i, PI = Math.PI, H2 = PI / 2;
 export const LM = { w: 4096, h: 2048, top: 28, side: 24, range: 3.2 };
 export const SUN = (() => { const v = [-42, 50, 34], l = Math.hypot(...v); return v.map((q) => q / l); })();
@@ -126,4 +127,36 @@ export function decor(list) {
   // 북쪽 등대
   b.loft('#f7f1e6', [[36, -3, -16, 4.4, 4.4, '#d9cbb8'], [36, 3, -16, 3.95, 3.95], [36, 3.01, -16, 3.95, 3.95, '#f26a2e'], [36, 7, -16, 3.65, 3.65, '#f26a2e'], [36, 7.01, -16, 3.65, 3.65], [36, 13, -16, 3.25, 3.25], [36, 13.01, -16, 3.25, 3.25, '#f26a2e'], [36, 17, -16, 3, 3, '#f26a2e'], [36, 17.01, -16, 3, 3], [36, 24, -16, 2.6, 2.6]], 24); b.cyl('#2b3350', 3.7, 3.4, .5, 36, 24.2, -16, 0, 0, 0, 24); for (let i = 0; i < 20; i++) b.box('#2b3350', .07, 1.1, .07, 36 + Math.cos(i * PI / 10) * 3.5, 25, -16 + Math.sin(i * PI / 10) * 3.5); b.add(new THREE.TorusGeometry(3.5, .06, 5, 28), '#2b3350', 36, 25.5, -16, H2); b.bone = 9; b.cyl('#ffe2a0', 1.9, 1.9, 3, 36, 26, -16, 0, 0, 0, 16); b.bone = 0; b.loft('#2b3350', [[36, 27.5, -16, 2.7, 2.7], [36, 28.6, -16, 1.8, 1.8], [36, 29.6, -16, .5, .5], [36, 30.2, -16, .1, .1]], 16);
   return { build: b, occ, lamps };
+}
+
+// 벽화, 포스터, 벗겨진 벽, 이끼, 낙엽. 벽면에 살짝 띄운 얇은 판이며 빛은 그 벽의 빛 지도를 그대로 씀
+export function decals(list) {
+  const p = [], u = [], l = [], [SW, SH] = AT.size, uv = (n, a, b) => { const [x, y, w, h] = AT[n]; return [(x + 1 + a * (w - 2)) / SW, 1 - (y + 1 + (1 - b) * (h - 2)) / SH]; };
+  const wall = (f, n, x, y, w, h, off = .012, flip = 0) => { // x: 벽을 따라간 가운데, y: 아래 끝
+    const r = f.run, F = r.o + (r.a + r.b > 0 ? 1 : 0) + (r.a + r.b) * off, rev = r.a ? r.a > 0 : r.b < 0, len = r.e - r.s, [X, Y, W2, H3] = f.px;
+    for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) { const s = rev ? x + w / 2 - a * w : x - w / 2 + a * w, yy = y + b * h, t = rev ? (r.e - s) / len : (s - r.s) / len, v = (yy - r.l) / f.hgt; p.push(...(r.a ? [F, yy, s] : [s, yy, F])); u.push(...uv(n, flip ? 1 - a : a, b)); l.push((X + .5 + t * (W2 - 1)) / LM.w, 1 - (Y + H3 - .5 - v * (H3 - 1)) / LM.h); }
+  };
+  const free = (a, b, cut) => { let o = [[a, b]]; for (const [c, d] of cut) o = o.flatMap(([s, e]) => (d <= s || c >= e ? [[s, e]] : [[s, c], [d, e]].filter(([q, w]) => w - q > .3))); return o; }; let nM = 0;
+  for (const f of list) {
+    const r = f.run; if (!r?.wall || r.l > .6 || r.h - r.l < 2.4) continue; const len = r.e - r.s, key = r.o * 17 + r.s * 5 + r.a * 3 + r.b, tall = r.h > 4.9, y0 = r.l;
+    const cut = []; if (len >= 4 && tall) for (let k = 2.1; k < len - 1; k += 3.4) { const v = hash(r.o * 91 + r.s * 7 + k * 3.3 + r.a * 5), x = r.s + k; if (v > .74) cut.push([x - .8, x + .8]); else if (v > .62) cut.push([x - .65, x + .65]); }
+    const st = tall ? Math.max(2.5, len / Math.max(1, Math.round(len / 4.6))) : len;
+    for (let k = 0; k < len - .5; k += st) for (const [a, b] of free(r.s + k + .16, Math.min(r.e, r.s + k + st) - .16, cut)) {
+      const w = b - a, c = (a + b) / 2, h = hash(key + k * 3.1 + a * 1.7), hi = Math.min(1.95, r.h - y0 - .55);
+      if (w > 3.3 && h < .42 && tall) { const W2 = Math.min(w - .15, 4.5), H3 = Math.min(1.93, W2 * .43); wall(f, nM++ % 3 === 1 ? 'fish' : 'wave', c, y0 + .5 + (1.93 - H3) / 2, nM % 3 === 2 ? H3 * 1.41 : W2, H3); }
+      else if (w > 1.5 && h < .56 && hi > 1.3) { const n = Math.min(3, Math.floor(w / .95)); for (let q = 0; q < n; q++) wall(f, 'p' + Math.floor(hash(key + q * 3 + a) * 4), c + (q - (n - 1) / 2) * .86, y0 + .85 + (hash(key + q) - .5) * .12, .8, 1.16, .013); }
+      else if (w > 1.2 && h < .80) { const q = hash(key + a * 9), W2 = Math.min(w * .9, 1.4 + q * 1.2); if (q < .4) wall(f, 'b0', a + W2 / 2 + (w - W2) * q, y0 + .42, W2, Math.min(hi, W2 * .69)); else if (q < .7) wall(f, 'b1', b - W2 * .4, y0 + .5, W2 * .75, Math.min(hi, W2 * .72)); else wall(f, 'b2', c, y0 + .45, W2 * 1.1, Math.min(hi, W2 * .42)); }
+      else if (w > 2.4 && h < .88) wall(f, h < .84 ? 'word' : 'word2', c, y0 + 1.25, h < .84 ? 2.35 : 1.7, h < .84 ? .36 : .41);
+      else if (w > 1.3 && h < .96) wall(f, 'crack', c + (h - .88) * 6 * (w - 1.2), y0 + .7, 1.2, 1.2);
+      if (tall && w > 1.75) { const q = hash(key * 1.3 + a); if (q < .14) wall(f, 'b2', c + (q - .07) * 4 * Math.max(0, w - 1.7), r.h - 1.35 - q, 1.7, .66, .012, 1); else if (q < .5) wall(f, 'crack', c, r.h - 1.5, 1, 1); wall(f, 'drip', c, r.h - 1.55, Math.min(w, 2.6), 1.4, .014); }
+      if (r.t === 0 && tall && w > 1.5 && hash(r.o + 5) < .7) for (let q = 0, m = Math.max(1, Math.round(w / 1.5)); q < m; q++) wall(f, 'tile', a + (q + .5) * w / m, y0 + .405, w / m, .25, .013);
+      if (hash(key + a * 2.7) < .5 && w > 1) wall(f, 'moss', c, y0, Math.min(w, 2.6), .52, .075, h < .5);
+    }
+  }
+  const flat = (x, z, w, d) => { const h = hh(Math.floor(x), Math.floor(z)); if (h > 2 || mm(Math.floor(x), Math.floor(z)) !== MAT.floor) return null; for (let i = Math.floor(x - w / 2); i <= x + w / 2 - .001; i++) for (let j = Math.floor(z - d / 2); j <= z + d / 2 - .001; j++) if (hh(i, j) !== h || mm(i, j) !== MAT.floor) return null; return h; };
+  const floor = (n, x, z, w, d, a = 0, off = .012) => { const m = Math.max(w, d) * (a % H2 ? 1.2 : 1), h = flat(x, z, m, m); if (h === null) return 0; const ca = Math.cos(a), sa = Math.sin(a); for (const [s, t] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) { const q = (s - .5) * w, e = (.5 - t) * d, X = x + q * ca - e * sa, Z = z + q * sa + e * ca; p.push(X, h + off, Z); u.push(...uv(n, s, t)); l.push(X * LM.top / LM.w, 1 - Z * LM.top / LM.h); } return 1; };
+  for (let i = 0; i < 260; i++) { const x = 2 + hash(i * 3.3) * (W - 4), z = 2 + hash(i * 7.9 + 2) * (D - 4), v = hash(i * 1.9 + 4); if (v < .45) floor('leaf', x, z, 2.6, 1.9, v * 14); else if (v < .75) floor('damp', x, z, 2.4 + v * 2, 2 + v * 1.4, v * 20); else floor('crack', x, z, 1.8, 1.8, v * 30); }
+  for (const [x, z] of [[9.5, 33.5], [36, 44.5], [62.5, 33.5], [21.5, 24.5], [48, 22.5], [36, 26.5], [30.5, 37]]) floor('hole', x, z, 1.05, 1.05, .3, .016);
+  for (const [n, x, z, a] of [['A', 9.5, 38.5, -H2], ['B', 62.5, 38.5, -H2], ['A', 31.5, 35.5, PI], ['B', 41, 35.5, 0]]) floor(n, x, z, 2.3, 1.45, a, .016);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setAttribute('uv1', new THREE.Float32BufferAttribute(l, 2)); return g;
 }

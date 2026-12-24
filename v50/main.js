@@ -4,7 +4,7 @@ import * as map from './map.js';
 import { WEAPONS, ARMOR, CHARS, SKINS, POINTS, RULES, EYE, EYE_C } from './data.js';
 import { Sim, shoot, smokeBlocks, dirOf, angDiff, newState } from './sim.js';
 import { View, loadWorld } from './view.js';
-import { Figure, prepare } from './models.js';
+import { Figure, loadPeople, loadHigh, setSmall } from './models.js';
 import { audio, play, setEar } from './audio.js';
 import * as net from './net.js';
 
@@ -61,7 +61,9 @@ let shopGun = 6, shopSkin = 0; const bigPics = new Map(), bigPic = (w, k) => { c
 const skinStr = () => set.skin.join('');
 function wearSkins() { act('skin', skinStr()); }
 // 메뉴가 뜬 뒤 짬짬이 총 그림과 가까이 볼 요원 모양을 준비
-function prep() { const w = WEAPONS.find((q) => !skinPics.has(q.id + ':0')); if (w) skinPic(w.id, 0); else if (!prepare()) return; setTimeout(prep, 90); }
+function prep() { const w = WEAPONS.find((q) => !skinPics.has(q.id + ':0')); if (w) { skinPic(w.id, 0); setTimeout(prep, 90); } else wantHigh(); }
+// 자세한 요원은 하나씩 받음. 가볍게 모드에서는 받지 않음
+let hiN = 0; async function wantHigh() { if (hiN || !view.lv) return void setTimeout(wantHigh, 4000); hiN = 1; for (const i of [set.char, 0, 1, 2, 3, 4]) { await loadHigh(i); await new Promise((r) => setTimeout(r, 120)); } }
 function drawShop() {
   $('pts').textContent = $('menuPts').textContent = set.pts.toLocaleString(); $('shopGuns').replaceChildren(...WEAPONS.map((w) => { const b = el('button', '', w.name); b.type = 'button'; b.setAttribute('aria-pressed', w.id === shopGun); b.onclick = () => { shopGun = w.id; shopSkin = set.skin[w.id]; play('ui'); drawShop(); }; return b; }));
   const k = SKINS[shopSkin], own = set.own.includes(shopSkin), on = set.skin[shopGun] === shopSkin; $('shopBig').src = bigPic(shopGun, shopSkin); $('shopName').textContent = `${k.name} ${WEAPONS[shopGun].name}`; $('shopDesc').textContent = k.desc + (shopSkin ? '. 한 번 사면 모든 무기에 쓸 수 있어요.' : '.');
@@ -352,7 +354,7 @@ function tick(dt, now = performance.now()) {
   } else {
     logic(dt, now); if (screen === 'room') drawRoom(); menuT += dt; // 메뉴 배경: 가운데 마당에 선 인물
     if (screen === 'pick') { if (S.phase === 'pick') drawPick(); else if (S.phase !== 'lobby' && me()) enterGame(); }
-    const wide = G.w > 820 || G.w > G.h, pk = screen === 'pick', ch = pk ? (me()?.lock ? me().char : set.char) : set.char; if (heroChar !== ch) { if (hero) { view.scene.remove(hero.root); hero.dispose(); } hero = new Figure(ch, null); view.scene.add(hero.root); heroChar = ch; } hero.setGun([3, 5, 4, 6, 6][ch], set.skin[[3, 5, 4, 6, 6][ch]]);
+    const wide = G.w > 820 || G.w > G.h, pk = screen === 'pick', ch = pk ? (me()?.lock ? me().char : set.char) : set.char; if (heroChar !== ch) { if (hero) { view.scene.remove(hero.root); hero.dispose(); } hero = new Figure(ch, null); view.scene.add(hero.root); heroChar = ch; } hero.setGun([3, 5, 4, 6, 6][ch], set.skin[[3, 5, 4, 6, 6][ch]]); if (view.lv) loadHigh(ch); hero.lod(false);
     hero.root.visible = true; const bx = STAGE[0], bz = STAGE[1], by = STAGE[2], fx = -Math.sin(by), fz = -Math.cos(by), at = (d, s) => [bx + fx * d - fz * s, bz + fz * d + fx * s]; hero.root.position.set(bx, 0, bz); hero.root.rotation.y = Math.PI + by + .38 + Math.sin(menuT * .5) * .07; hero.pose(dt, { alive: true, ground: true, pitch: -.32 + Math.sin(menuT * 1.3) * .012 }, 0, 0); hero.b[2].rotation.x = .08; hero.b[2].rotation.y = -.12; hero.lit(1.05, dt); hero.shade(view.lv > 0);
     const off = pk ? 0 : wide ? -.85 : 0, far = pk ? (wide ? 3.7 : 4.4) : wide ? 4 : 5, sway = Math.sin(menuT * .13) * .1, [ex, ez] = at(-far, off - .1 + sway), [tx, tz] = at(0, off); cam.fov = 38; cam.updateProjectionMatrix(); cam.position.set(ex, 1.3, ez); cam.lookAt(tx, pk ? (wide ? .93 : .7) : wide ? 1.12 : .55, tz); cam.updateMatrixWorld(); view.frame(dt, { actors: [], fx: [], drops: [], core: { st: 'none' }, phase: 'live', t: 0 }, null, {});
   }
@@ -364,9 +366,9 @@ try { const wk = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postM
 async function boot() {
   const bar = (v) => { $('loadB').style.transform = `scaleX(${v})`; };
   try {
-    const fonts = Promise.race([Promise.all([document.fonts.load('800 40px Archivo', 'ABM'), document.fonts.load('700 20px "Noto Sans KR"', '가나')]), new Promise((r) => setTimeout(r, 2500))]).catch(() => {}); const T = await loadWorld((v) => bar(v * .85)); await fonts; await new Promise((r) => setTimeout(r, 30)); view = new View(cv, T, { mobile: PHONE, gfx: set.gfx });
+    const fonts = Promise.race([Promise.all([document.fonts.load('800 40px Archivo', 'ABM'), document.fonts.load('700 20px "Noto Sans KR"', '가나')]), new Promise((r) => setTimeout(r, 2500))]).catch(() => {}); setSmall(PHONE); let ld = [0, 0]; const pg = () => bar((ld[0] * .7 + ld[1] / 5 * .3) * .88), [T] = await Promise.all([loadWorld((v) => { ld[0] = v; pg(); }), loadPeople(() => { ld[1]++; pg(); })]); await fonts; await new Promise((r) => setTimeout(r, 30)); view = new View(cv, T, { mobile: PHONE, gfx: set.gfx });
   } catch (e) { console.error(e); $('loadT').textContent = e?.type === 'error' || /load/i.test(String(e?.message)) && !/webgl/i.test(String(e?.message)) ? '그림을 불러오지 못했어요. 새로고침해 주세요.' : '이 브라우저에서는 3D 화면(WebGL)을 켤 수 없어요. 크롬이나 엣지 최신 버전으로 열어 주세요.'; return; }
-  touch = wantTouch(); bar(1); $('ios').hidden = !/iPhone/.test(navigator.userAgent) || !!navigator.standalone; pics.char = CHARS.map((_, i) => view.charPic(i)); view.r.setRenderTarget(null); bakeMini(); buildMenu(); show('menu'); $('load').remove(); last = performance.now(); requestAnimationFrame(frame); setTimeout(prep, 300);
+  touch = wantTouch(); bar(1); $('ios').hidden = !/iPhone/.test(navigator.userAgent) || !!navigator.standalone; pics.char = CHARS.map((_, i) => new URL(`./img/p${i}.webp`, import.meta.url).href); if (view.lv) await Promise.race([loadHigh(set.char), new Promise((r) => setTimeout(r, 5000))]); bakeMini(); buildMenu(); show('menu'); $('load').remove(); last = performance.now(); requestAnimationFrame(frame); setTimeout(prep, 300);
   // 그래픽카드를 쓰지 못하는 브라우저면 알려 줌
   try { const g = view.r.getContext(), x = g.getExtension('WEBGL_debug_renderer_info'), n = x ? String(g.getParameter(x.UNMASKED_RENDERER_WEBGL)) : ''; if (/swiftshader|llvmpipe|basic render|software/i.test(n)) $('slowgpu').hidden = false; } catch { /* 정보가 막힌 브라우저 */ }
   if (net.mode() === 'peer') { const c = new URLSearchParams(location.search).get('code'); if (c) $('joinCode').value = c; }

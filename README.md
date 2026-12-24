@@ -7,16 +7,19 @@
 내 컴퓨터에서 보려면 폴더에서 `npx http-server`를 실행하고 나온 주소를 여세요. `index.html`을 더블클릭하면 열리지 않습니다.
 
 ## 파일
-- `v42/data.js` 무기, 인물, 돈, 시간 수치 (밸런스는 여기)
-- `v42/map.js` 맵 "소금나루", 충돌, 길찾기
-- `v42/sim.js` 라운드 규칙과 봇
-- `v42/view.js`, `v42/models.js` 3D 화면과 모형
-- `v42/audio.js` 합성 소리
-- `v42/net.js` 친구 연결
-- `v42/main.js` 조작과 화면 표시
-- `v42/build.js`, `v42/world.js` 건물과 소품 모형, 구운 조명 좌표
-- `v42/img/` 코드로 만든 벽, 바닥, 하늘 그림과 미리 계산한 조명
+- `v50/data.js` 무기, 인물, 돈, 시간 수치 (밸런스는 여기)
+- `v50/map.js` 맵 "소금나루", 충돌, 길찾기
+- `v50/sim.js` 라운드 규칙과 봇
+- `v50/view.js`, `v50/models.js` 3D 화면과 모형
+- `v50/audio.js` 합성 소리
+- `v50/net.js` 친구 연결
+- `v50/main.js` 조작과 화면 표시
+- `v50/build.js`, `v50/world.js` 건물과 소품 모형, 구운 조명 좌표
+- `v50/img/` 코드로 만든 벽, 바닥, 하늘 그림과 미리 계산한 조명
 - `lib/` three.js r186 (MIT), PeerJS 1.5.5 (MIT)
 
 휴대폰에서도 됩니다. 포인트와 스킨은 그 브라우저에만 저장됩니다.
 방장의 브라우저가 경기를 계산하므로 방장이 나가면 경기가 끝납니다.
+
+- `tools/sculpt/`: 요원을 수식으로 조각하고 그물(`img/c*.bin`)과 그림(`img/c*.webp`)으로 굽는 도구. `python3 bake.py <번호> <폴더>`
+- `tools/decals.py`: 벽화, 포스터, 벽 얼룩 그림(`img/decal.webp`)을 그리는 도구
