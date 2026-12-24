@@ -71,7 +71,7 @@ export class View {
     const f = new Figure(0, 'enemy'); f.root.position.set(36, 0, 30); this.scene.add(f.root); this.cam.position.set(36, 1.6, 34); this.r.compile(this.scene, this.cam); this.r.compile(this.vs, this.vcam); this.scene.remove(f.root);
   }
   // 0 자동, 1 가볍게, 2 선명하게
-  quality(q) { this.q = q; const d = devicePixelRatio || 1; this.max = q === 1 ? .75 : Math.min(d, q === 2 ? 2 : 1.5); this.scale = Math.min(this.max, q === 0 ? (this.mobile ? 1.1 : 1) : this.max); this.good = 0; this.an = 0; this.cap = 0; this.tier(q === 1 || (q === 0 && this.soft) ? 0 : q === 2 ? 2 : this.mobile ? 1 : 2); this.size(); }
+  quality(q) { this.q = q; const d = devicePixelRatio || 1; this.max = q === 1 ? .75 : Math.min(d, q === 2 || this.mobile ? 2 : 1.5); this.tried = false; this.scale = Math.min(this.max, q === 0 ? (this.mobile ? 1.5 : 1) : this.max); this.good = 0; this.an = 0; this.cap = 0; this.tier(q === 1 || (q === 0 && this.soft) ? 0 : q === 2 ? 2 : this.mobile ? 1 : 2); this.size(); }
   // 주변 빛 반사는 '가볍게'에서 쓰지 않으므로 필요할 때 한 번만 만듦
   light() { if (this.env || LITE.value) return; const pm = new THREE.PMREMGenerator(this.r), t = this.skyT, m = t.mapping; t.mapping = THREE.EquirectangularReflectionMapping; this.env = pm.fromEquirectangular(t).texture; t.mapping = m; this.scene.environment = this.vs.environment = this.env || null; pm.dispose(); }
   // 0: 구운 빛만, 1: 굴곡과 반사, 2: HDR 번짐과 색 보정까지
@@ -81,6 +81,8 @@ export class View {
   adapt(ms) {
     ms = Math.min(ms, 400); this.ft += (ms - this.ft) * (ms > 60 ? .25 : .06); if ((this.an = (this.an || 0) + 1) < (this.ft > 60 ? 8 : 45)) return; this.an = 0; if (this.q === 2) return;
     const lo = this.mobile ? .6 : .5, hi = Math.min(this.max, this.cap || 9);
+    if (this.mobile && this.lv === 2 && this.ft > 19.5) { this.tier(1); return; } // 빠른 휴대폰만 가장 좋은 단계로 올려 보고, 버거우면 되돌림
+    if (this.mobile && this.lv === 1 && !this.tried && this.ft < 17.4 && this.scale >= hi - .02) { if (++this.good >= 8) { this.good = 0; this.tried = true; this.tier(2); } return; }
     if (this.ft > 19.5) { if (this.ft > 45 && this.lv) { this.tier(this.ft > 90 ? 0 : this.lv - 1); return; } if (this.lv === 2 && this.scale <= .8) { this.tier(1); return; } if (this.lv === 1 && this.scale <= .66) { this.tier(0); return; } if (this.scale > lo) { if (this.rose) { this.cap = this.scale * .97; this.rose = false; } this.scale = Math.max(lo, this.scale * (this.ft > 30 ? .75 : .87)); this.good = 0; this.size(); } }
     else if (this.ft < 17.4 && this.scale < hi - .02) { if (++this.good >= 5) { this.good = 0; this.rose = true; this.scale = Math.min(hi, this.scale * 1.12); this.size(); } } else this.rose = false;
   }

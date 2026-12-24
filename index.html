@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="game-version" content="4.1">
+<meta name="game-version" content="4.2">
 <title>MANJO 만조: 5v5 Tactical Shooter</title>
 <meta name="claude:search" content="MANJO(만조)는 브라우저에서 하는 오리지널 5대5 1인칭 전술 슈팅 게임(FPS)이다. 노을 진 항구 마을에서 공격 팀은 Tide Core를 A나 B에 설치하고 수비 팀은 막는다. 요원 다섯 명의 스킬, 라운드별 무기 구매, 떨어진 총 줍기, 포인트로 사는 총 스킨이 있고, 혼자 봇과 하거나 방 코드로 친구와 한다. PC와 휴대폰에서 된다.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
@@ -13,10 +13,10 @@
 :root{--navy:#151a38;--mid:#262e5c;--salt:#f6f2e9;--soft:#c9cbe0;--per:#f4702f;--brass:#ffd257;--foe:#ff4f97;--sea:#5fd3ca;--f:Archivo,"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;color-scheme:dark}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
-html,body{margin:0;height:100%;background:var(--navy);overscroll-behavior:none}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}html,body{margin:0;height:100%;background:var(--navy);overscroll-behavior:none}
 body{overflow:hidden;color:var(--salt);font:500 16px/1.5 var(--f);position:fixed;inset:0}
-#app{position:absolute;left:0;top:0;container-type:size;overflow:hidden}
-#app.rot{transform-origin:0 0;transform:translateX(100vw) rotate(90deg)}
+#app{--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--u:1px;position:absolute;left:0;top:0;container-type:size;overflow:hidden}
+#app.rot{--sl:env(safe-area-inset-top,0px);--sr:env(safe-area-inset-bottom,0px);--st:env(safe-area-inset-right,0px);--sb:env(safe-area-inset-left,0px);transform-origin:0 0;transform:translateX(100vw) rotate(90deg)}
 h1,h2,h3,p,dl{margin:0}h1,h2,h3{font-weight:800;line-height:1.1}
 #cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
 button,input,select{font:inherit;color:inherit}
@@ -83,7 +83,7 @@ details summary{cursor:pointer;padding:8px 0;font-weight:700}
 #banner{left:50%;top:17%;transform:translate(-50%,-10px);opacity:0;transition:.2s;text-align:center;background:rgba(21,26,56,.9);border-radius:14px;padding:10px 38px;white-space:nowrap}#banner.on{opacity:1;transform:translate(-50%,0)}#banT{font-size:clamp(26px,6cqh,46px);font-weight:800;line-height:1.1;letter-spacing:-.01em}#banS{font-size:17px}#banner.win{background:var(--brass);color:var(--navy);text-shadow:none}#banner.lose,#banner.foe{background:#7a1746}
 #toast,#kill{left:50%;transform:translateX(-50%);opacity:0;transition:opacity .2s;white-space:nowrap}#toast.on,#kill.on{opacity:1}#kill{bottom:27%;font-size:23px;font-weight:800;color:var(--brass)}
 #toast{position:absolute;bottom:132px;background:rgba(21,26,56,.95);border-radius:8px;padding:8px 18px;z-index:15;pointer-events:none;max-width:94%}
-#ver{font-size:14px;color:var(--soft)}
+#ver,#ios{font-size:14px;color:var(--soft)}
 #click{position:absolute;inset:0;pointer-events:none;display:grid;align-content:center;justify-items:center;gap:6px;background:rgba(21,26,56,.6);z-index:6;text-align:center}#click b{font-size:40px;font-weight:800}.free[data-screen=game] #cv{cursor:none}
 #fps{right:12px;bottom:10px;font-size:13px}
 #cross{left:50%;top:50%;width:0;height:0;--g:6px}#cross i{position:absolute;background:#fff;box-shadow:0 0 0 1px rgba(10,12,30,.8)}#cross i:nth-child(1){width:2px;height:6px;left:-1px;bottom:var(--g)}#cross i:nth-child(2){width:2px;height:6px;left:-1px;top:var(--g)}#cross i:nth-child(3){height:2px;width:6px;top:-1px;right:var(--g)}#cross i:nth-child(4){height:2px;width:6px;top:-1px;left:var(--g)}#cross i:nth-child(5){width:2px;height:2px;left:-1px;top:-1px}
@@ -104,14 +104,29 @@ details summary{cursor:pointer;padding:8px 0;font-weight:700}
 #pad{position:absolute;inset:0;touch-action:none;display:none}.touch[data-screen=game] #pad{display:block}
 #stick{position:absolute;width:0;height:0;left:16cqw;top:68cqh;opacity:.55}#stick.on{opacity:1}#stick::before{content:"";position:absolute;width:112px;height:112px;margin:-56px;border-radius:50%;background:rgba(21,26,56,.35);box-shadow:inset 0 0 0 2px rgba(246,242,233,.5)}#knob{position:absolute;width:52px;height:52px;margin:-26px;border-radius:50%;background:rgba(246,242,233,.72)}
 .tb{pointer-events:auto;position:absolute;width:58px;height:58px;min-height:0;padding:0;border-radius:50%;background:rgba(21,26,56,.62);box-shadow:inset 0 0 0 2px rgba(246,242,233,.45);display:grid;place-items:center;touch-action:none;user-select:none;-webkit-user-select:none}.tb svg{width:28px;height:28px;fill:none;stroke:var(--salt);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}.tb.on{background:var(--per)}
-[data-b=fire]{right:max(74px,calc(env(safe-area-inset-right) + 70px));bottom:78px;width:84px;height:84px;background:rgba(244,112,47,.75)}[data-b=aim]{right:172px;bottom:58px}[data-b=jump]{right:12px;bottom:150px}[data-b=crouch]{right:12px;bottom:12px}[data-b=reload]{right:98px;bottom:12px;width:52px;height:52px}[data-b=swap]{right:164px;bottom:128px;width:52px;height:52px}[data-b=use]{right:84px;bottom:176px;width:56px;height:56px}
-[data-b=menu]{right:12px;top:12px}[data-b=board]{right:66px;top:12px}[data-b=shop]{right:120px;top:12px}[data-b=menu],[data-b=board],[data-b=shop]{width:46px;height:46px}
-.touch #abs{pointer-events:auto;touch-action:none}.touch .sk .key{display:none}.touch .sk{width:80px;height:50px}.touch .sk span{font-size:12px;white-space:normal;text-align:center}.touch #vit{bottom:8px;gap:10px;left:45%}.touch #health,.touch #ammo{width:92px}.touch #hp,.touch #am{font-size:30px}.touch #sh,.touch #ar{font-size:15px;margin-left:4px}.touch #ammo{text-align:left}.touch #wn{font-size:13px;white-space:nowrap}.touch #cash{display:none}.touch #feed{top:66px}.touch #hasCore{bottom:72px;left:45%}.touch #fps{left:12px;right:auto}.touch .pt img{width:26px;height:30px}.touch .pt{width:146px}.touch .sc{font-size:26px;width:30px}.touch #clock{width:92px;height:46px}.touch #clock b{font-size:20px}.touch .fd{font-size:13px}.touch .fd img{height:18px}.touch #toast{bottom:78px;font-size:14px}.touch #kill{font-size:18px;bottom:30%}
+/* 터치 배치: --u는 화면 높이에 맞춘 1칸. 오른쪽 묶음은 폭 236칸, 높이 216칸 */
+.touch .tb{width:calc(56*var(--u));height:calc(56*var(--u))}.touch .tb svg{width:50%;height:50%}
+[data-b=fire]{right:calc(var(--sr) + 74*var(--u));bottom:calc(var(--sb) + 70*var(--u));background:rgba(244,112,47,.75)}.touch [data-b=fire]{width:calc(88*var(--u));height:calc(88*var(--u))}
+[data-b=aim]{right:calc(var(--sr) + 174*var(--u));bottom:calc(var(--sb) + 44*var(--u))}[data-b=jump]{right:calc(var(--sr) + 10*var(--u));bottom:calc(var(--sb) + 138*var(--u))}[data-b=crouch]{right:calc(var(--sr) + 10*var(--u));bottom:calc(var(--sb) + 10*var(--u))}[data-b=reload]{right:calc(var(--sr) + 100*var(--u));bottom:calc(var(--sb) + 8*var(--u))}[data-b=swap]{right:calc(var(--sr) + 168*var(--u));bottom:calc(var(--sb) + 112*var(--u))}[data-b=use]{right:calc(var(--sr) + 92*var(--u));bottom:calc(var(--sb) + 164*var(--u))}
+[data-b=menu]{right:calc(var(--sr) + 10*var(--u));top:calc(var(--st) + 10*var(--u))}[data-b=board]{right:calc(var(--sr) + 62*var(--u));top:calc(var(--st) + 10*var(--u))}[data-b=shop]{right:calc(var(--sr) + 114*var(--u));top:calc(var(--st) + 10*var(--u))}.touch [data-b=menu],.touch [data-b=board],.touch [data-b=shop]{width:calc(46*var(--u));height:calc(46*var(--u))}.touch [data-b=reload],.touch [data-b=swap]{width:calc(52*var(--u));height:calc(52*var(--u))}
+.touch #stick{left:max(16cqw,calc(var(--sl) + 78*var(--u)));top:calc(100cqh - var(--sb) - 92*var(--u))}.touch #stick::before{width:calc(120*var(--u));height:calc(120*var(--u));margin:calc(-60*var(--u))}.touch #knob{width:calc(56*var(--u));height:calc(56*var(--u));margin:calc(-28*var(--u))}
+.touch #vit{left:calc(max(16cqw,var(--sl) + 78*var(--u)) + 66*var(--u));right:calc(var(--sr) + 238*var(--u));transform:none;bottom:calc(var(--sb) + 8*var(--u));display:grid;grid-template-columns:auto auto;justify-content:center;align-items:end;gap:calc(5*var(--u)) calc(16*var(--u))}
+.touch #abs{grid-column:1/-1;grid-row:2;pointer-events:auto;touch-action:none;justify-content:center;gap:calc(6*var(--u))}.touch .sk .key{display:none}.touch .sk{width:calc(74*var(--u));height:calc(48*var(--u));border-radius:calc(11*var(--u))}.touch .sk span{font-size:calc(12*var(--u));white-space:normal;text-align:center}.touch .sk u{width:calc(7*var(--u));height:calc(4*var(--u))}
+.touch #health{width:calc(108*var(--u))}.touch #ammo{width:calc(108*var(--u));text-align:right}.touch #hp,.touch #am{font-size:calc(27*var(--u))}.touch #sh,.touch #ar{font-size:calc(15*var(--u));margin-left:4px}.touch .bar{height:calc(5*var(--u));margin-top:2px}.touch .bar.s{height:calc(3*var(--u))}.touch #wn{display:none}.touch #cash{display:none}
+.touch #top{top:calc(var(--st) + 8*var(--u));gap:calc(6*var(--u))}.touch .pt{display:flex;width:auto;gap:2px}.touch .pt img{width:calc(23*var(--u));height:calc(27*var(--u));border-bottom-width:3px}.touch .sc{font-size:calc(26*var(--u));width:calc(26*var(--u))}.touch #clock{width:calc(88*var(--u));height:calc(46*var(--u))}.touch #clock b{font-size:calc(21*var(--u))}.touch #clock span{font-size:max(10px,calc(12*var(--u)))}
+.touch #mw{top:calc(var(--st) + 10*var(--u));left:calc(var(--sl) + 10*var(--u));width:calc(108*var(--u))}.touch #place{font-size:calc(13*var(--u));padding:1px 3px}
+.touch #feed{top:calc(var(--st) + 62*var(--u));right:calc(var(--sr) + 72*var(--u))}.touch .fd{font-size:calc(13*var(--u))}.touch .fd img{height:calc(17*var(--u))}.touch .fd:nth-last-child(n+3){display:none}
+.touch #hasCore{bottom:auto;top:calc(var(--st) + 60*var(--u));font-size:calc(13*var(--u))}.touch #banner{top:calc(var(--st) + 88*var(--u));padding:6px 24px}.touch #tip{top:57%;font-size:calc(16*var(--u))}.touch #prog{top:62%}.touch #toast{bottom:calc(var(--sb) + 104*var(--u));font-size:14px}.touch #kill{font-size:calc(18*var(--u));bottom:36%}.touch #fps{left:calc(var(--sl) + 12px);right:auto;bottom:4px}
 dl.pc{display:grid}.mo,.opt label.ck.mo{display:none}.touch .opt label.ck.mo{display:block}.touch .pc,.touch dl.pc{display:none}.touch .mo{display:block}
 @container (max-width:1040px){.pt{display:none}body:not(.touch) #health,body:not(.touch) #ammo{width:130px}}
-.touch .pt{display:flex}@container (max-width:760px){.touch .pt,.pt{display:none!important}}
+@container (max-width:760px){body:not(.touch) .pt{display:none!important}}#app.slim .pt{display:none!important}
 @container (max-width:760px) and (orientation:portrait){#menu,#room{background:linear-gradient(0deg,rgba(21,26,56,.95) 55%,rgba(21,26,56,.35))}#buyG,#buyA{grid-template-columns:1fr}#stage{grid-template-columns:1fr}#shopSkins{grid-template-columns:repeat(3,1fr)}#shop{grid-template-rows:auto}#pick #who{top:auto;bottom:230px;width:auto;left:12px;background:rgba(21,26,56,.85);padding:12px;border-radius:12px}#mates{display:none}#chars button{width:17cqw}}
-@container (max-height:480px){#who h2{font-size:28px}#cLine{display:none}.ab p{font-size:13px;line-height:1.3}.ab strong{font-size:14px}.mate{height:40px;margin-bottom:4px}.mate img{height:38px}.mate strong{font-size:14px}#pickSide{font-size:12px}#pickBot{grid-template-columns:auto auto;justify-content:center;align-items:end;gap:12px}#lockBtn{min-width:150px}#stage{padding:8px 18px}#shopSkins img{max-height:40px}.it img{width:84px}.it button{grid-template-columns:84px 1fr auto;min-height:52px}.it p{font-size:13px}.board td{height:24px}.board img{height:22px}#tab{top:3%}.board{gap:6px;padding:8px}}
+@container (max-height:480px){#menu .col,#room .col{width:min(400px,48cqw);padding:12px calc(var(--sl) + 18px);gap:10px;max-width:none}#menu h1{font-size:40px}#menu .sub{font-size:14px;margin-top:2px}.play{gap:7px}.play .pri{min-height:46px}#name{height:42px}#joinCode{height:44px}.join button{padding:8px 10px}
+#who{top:calc(var(--st) + 8*var(--u));right:calc(var(--sr) + 10px);width:clamp(180px,30cqw,300px);padding:calc(9*var(--u)) calc(12*var(--u))}#who h2{font-size:calc(26*var(--u))}#cJob{font-size:calc(14*var(--u))}#cLine{display:none}#cAb{gap:calc(6*var(--u));margin-top:4px}.ab{grid-template-columns:calc(26*var(--u)) 1fr;gap:8px}.ab .key{min-width:0;padding:0;width:calc(25*var(--u));height:calc(25*var(--u));font-size:calc(13*var(--u))}.ab p{font-size:max(11px,calc(12.5*var(--u)));line-height:1.3}.ab strong{font-size:calc(14*var(--u))}
+#mates{top:calc(var(--st) + 8*var(--u));left:calc(var(--sl) + 10px);width:clamp(120px,19cqw,190px)}.mate{height:calc(40*var(--u));margin-bottom:calc(4*var(--u));grid-template-columns:calc(38*var(--u)) 1fr}.mate img{height:calc(38*var(--u))}.mate strong{font-size:calc(14*var(--u))}.mate span{font-size:calc(12*var(--u))}#pickTop{padding:3px 16px}#pickT{font-size:calc(28*var(--u))}#pickSide{font-size:calc(12*var(--u))}
+#pickBot{bottom:calc(var(--sb) + 8*var(--u));grid-template-columns:auto auto;justify-content:center;align-items:end;gap:10px}#chars{gap:6px}#chars button{width:calc(58*var(--u));min-height:0}#chars span{font-size:calc(12*var(--u))}#lockBtn{min-width:0;min-height:calc(50*var(--u));padding:6px 16px;font-size:calc(16*var(--u))}
+#stage{padding:8px 18px}#shopSkins img{max-height:40px}.it img{width:84px}.it button{grid-template-columns:84px 1fr auto;min-height:52px}.it p{font-size:13px}.board td{height:24px}.board img{height:22px}#tab{top:3%}.board{gap:6px;padding:8px}.panel{gap:8px;padding:10px calc(var(--sr) + 12px) 10px calc(var(--sl) + 12px)}.panel h2{font-size:28px}.panel .opt{gap:4px 14px;grid-template-columns:repeat(3,1fr);width:min(700px,90cqw)}.panel select{height:38px}.panel button{min-height:42px}}
+@container (max-height:280px){.ab p{display:none}#mates{display:none}}
 @media(prefers-reduced-motion:reduce){#banner{transition:none}}
 </style>
 </head>
@@ -146,6 +161,7 @@ dl.pc{display:grid}.mo,.opt label.ck.mo{display:none}.touch .opt label.ck.mo{dis
     <p class="mo">왼쪽을 누르고 끌면 이동, 오른쪽을 끌면 시점이 돌아가요. 이동 막대를 조금만 밀면 조용히 걸어요. 아래 스킬을 누르면 바로 쓰고, 손 버튼으로 총을 줍거나 Core를 설치해요.</p>
     <p>공격 팀은 Tide Core를 A나 B에 설치하고 38초를 버티면 이겨요. 수비 팀은 막거나 해제하면 이겨요. 경기가 끝나면 포인트(P)를 받아 총 스킨을 살 수 있어요.</p>
   </details>
+  <p id="ios" hidden>아이폰에서는 공유 버튼을 누르고 '홈 화면에 추가'로 열면 주소창 없이 화면을 꽉 채워서 할 수 있어요.</p>
   <p id="ver">버전 <b></b></p>
 </div></main>
 
@@ -208,6 +224,6 @@ dl.pc{display:grid}.mo,.opt label.ck.mo{display:none}.touch .opt label.ck.mo{dis
   if (location.hostname.endsWith('github.io') || location.search.includes('vcheck')) fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((d) => { const q = new URLSearchParams(location.search); if (d.v !== v && q.get('v') !== d.v) { q.set('v', d.v); location.replace(location.pathname + '?' + q); } }).catch(() => {});
 }
 </script>
-<script type="module" src="v41/main.js"></script>
+<script type="module" src="v42/main.js"></script>
 </body>
 </html>

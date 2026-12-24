@@ -35,9 +35,13 @@ let hero, heroChar = -1;
 const icon = (src, alt = '') => { const i = el('img'); i.src = src; i.alt = alt; return i; };
 function layout() {
   const w = innerWidth, h = innerHeight; G.rot = touch && h > w && (screen === 'game' || screen === 'pick'); G.w = G.rot ? h : w; G.h = G.rot ? w : h;
-  const a = $('app'); a.classList.toggle('rot', G.rot); a.style.width = G.w + 'px'; a.style.height = G.h + 'px'; document.body.classList.toggle('touch', touch); view?.size(G.w, G.h);
+  G.iw = w; G.ih = h; const k = Math.max(.62, Math.min(1.25, G.h / 370, G.w / 640)), a = $('app'); a.style.setProperty('--u', k.toFixed(3) + 'px'); a.classList.toggle('slim', touch && G.w < 640 * k + 40); // 터치 단추 크기의 기준 칸
+  a.classList.toggle('rot', G.rot); a.style.width = G.w + 'px'; a.style.height = G.h + 'px'; document.body.classList.toggle('touch', touch); view?.size(G.w, G.h);
 }
-addEventListener('resize', layout); addEventListener('orientationchange', () => setTimeout(layout, 250));
+addEventListener('resize', layout); addEventListener('orientationchange', () => { scrollTo(0, 0); for (const t of [60, 250, 600]) setTimeout(layout, t); });
+// 돌린 뒤 크기가 늦게 바뀌는 휴대폰이 있어 매 장면마다 실제 크기와 맞는지 봄
+const checkSize = () => { if (innerWidth !== G.iw || innerHeight !== G.ih) layout(); };
+const lens = () => (touch && G.w > G.h * 1.2 ? .64 : 1); // 작은 화면에서는 시야각을 좁혀 사람과 총이 크게 보이게 함
 function fullscreen() { if (!touch || document.fullscreenElement) return; const e = document.documentElement; try { (e.requestFullscreen || e.webkitRequestFullscreen)?.call(e)?.then?.(() => window.screen.orientation?.lock?.('landscape').catch(() => {}))?.catch?.(() => {}); } catch { /* 전체 화면을 지원하지 않는 기기 */ } }
 
 // ---------- 요원 선택 ----------
@@ -232,7 +236,7 @@ pad.addEventListener('pointerdown', (e) => {
   if (e.pointerType === 'mouse') return; e.preventDefault(); const [x, y] = TP(e), a = me(); try { pad.setPointerCapture(e.pointerId); } catch { /* 합성 이벤트 */ } if (a && !a.alive) nextSpec();
   if (x < G.w * .42 && stick.id === null) { Object.assign(stick, { id: e.pointerId, ox: x, oy: y, x: 0, y: 0 }); const s = $('stick'); s.style.left = x + 'px'; s.style.top = y + 'px'; s.classList.add('on'); } else looks.set(e.pointerId, [x, y]);
 });
-const moveTouch = (e) => { const [x, y] = TP(e); if (e.pointerId === stick.id) { let dx = x - stick.ox, dy = y - stick.oy; const l = Math.hypot(dx, dy), m = 52; if (l > m) { dx *= m / l; dy *= m / l; } stick.x = dx / m; stick.y = dy / m; $('knob').style.transform = `translate(${dx}px,${dy}px)`; return; } const p = looks.get(e.pointerId); if (!p) return; const k = 2.5 * (aimT ? .55 : 1); look((x - p[0]) * k, (y - p[1]) * k); p[0] = x; p[1] = y; };
+const moveTouch = (e) => { const [x, y] = TP(e); if (e.pointerId === stick.id) { let dx = x - stick.ox, dy = y - stick.oy; const l = Math.hypot(dx, dy), m = 52; if (l > m) { dx *= m / l; dy *= m / l; } stick.x = dx / m; stick.y = dy / m; $('knob').style.transform = `translate(${dx}px,${dy}px)`; return; } const p = looks.get(e.pointerId); if (!p) return; const k = 2.1 * (aimT ? .55 : 1); look((x - p[0]) * k, (y - p[1]) * k); p[0] = x; p[1] = y; };
 const endTouch = (e) => { if (e.pointerId === stick.id) { stick.id = null; stick.x = stick.y = 0; $('knob').style.transform = ''; $('stick').classList.remove('on'); } looks.delete(e.pointerId); };
 pad.addEventListener('pointermove', moveTouch); pad.addEventListener('pointerup', endTouch); pad.addEventListener('pointercancel', endTouch);
 const TB = {
@@ -328,6 +332,7 @@ const pics = { char: [] }; const TEST = new URLSearchParams(location.search).has
 function hostStep(dt) { sim.step(dt); for (const e of sim.drain()) { const q = [++seq, ...e.map((v) => (typeof v === 'number' && !Number.isInteger(v) ? r1(v) : v))]; q.at = performance.now(); if (link) ring.push(q); onEvent(e); } }
 function logic(dt, now) { link?.poll(); if (role === 'host' && S.phase !== 'lobby') hostStep(dt); else if (role === 'client') { S.t = Math.max(0, S.t - dt); for (const f of S.fx) f.t = Math.max(0, f.t - dt); } publish(now); }
 function frame(now) {
+  checkSize();
   requestAnimationFrame(frame); if (TEST && window.__hold) return; const ms = now - last; last = now; tick(Math.min(.05, ms / 1000), now); if (!document.hidden) { view.adapt(ms); fpsN++; fpsT += ms; if (fpsT > 500) { if (set.fps) $('fps').textContent = `${Math.round(fpsN / fpsT * 1000)} FPS · ${Math.round(view.scale * 100)}%`; fpsN = fpsT = 0; } }
 }
 function tick(dt, now = performance.now()) {
@@ -339,7 +344,7 @@ function tick(dt, now = performance.now()) {
       const f = watch && view.figs.get(watch.id); if (f) { const d = dirOf(f.yaw, clamp(watch.pitch, -.4, .3) - .12), h = map.cast(f.x, f.y + 1.75, f.z, -d[0], -d[1], -d[2], 3.1); const t = Math.max(.3, h.t - .25); cam.position.set(f.x - d[0] * t, f.y + 1.75 - d[1] * t, f.z - d[2] * t); cam.rotation.set(Math.asin(d[1]), f.yaw, 0); } else { cam.position.set(L.x, L.y + 1.2 + Math.min(1.6, L.deadT) * .9, L.z); cam.rotation.set(-.5, L.yaw, 0); }
     }
     if (L.shake > 0) { L.shake -= dt; cam.rotation.x += (Math.random() - .5) * L.shake * .05; cam.rotation.z += (Math.random() - .5) * L.shake * .05; } if (m.stun > 0) cam.rotation.z += Math.sin(now * .006) * .09;
-    const W = WEAPONS[L.cur], z = m.alive ? 1 + ((W.zoom || 1) - 1) * L.zoom : 1, fov = Math.atan(Math.tan(set.fov * Math.PI / 360) / z) * 360 / Math.PI + (m.rush > 0 ? 5 : 0) - (L.punch = Math.max(0, (L.punch || 0) - dt * 5)) * 1.6; if (Math.abs(cam.fov - fov) > .05) { cam.fov = fov; cam.updateProjectionMatrix(); } cam.updateMatrixWorld();
+    const W = WEAPONS[L.cur], z = m.alive ? 1 + ((W.zoom || 1) - 1) * L.zoom : 1, fov = Math.atan(Math.tan(set.fov * Math.PI / 360) * lens() / z) * 360 / Math.PI + (m.rush > 0 ? 5 : 0) - (L.punch = Math.max(0, (L.punch || 0) - dt * 5)) * 1.6; if (Math.abs(cam.fov - fov) > .05) { cam.fov = fov; cam.updateProjectionMatrix(); } cam.updateMatrixWorld();
     setEar(cam.position.x, cam.position.z, cam.rotation.y);
     view.frame(dt, S, m, { fp, team: m.team, zoom: L.zoom, scope: W.scope && L.zoom > .85, speed: L.ground ? L.speed : 0, reload: L.rel > 0 ? 1 - L.rel / L.relN : 0 });
     for (const b of S.actors) { const f = view.figs.get(b.id); if (!f || b.id === myId || !b.alive || b.walk || b.crouch || f.sp < 3.7) continue; const s = (steps.get(b.id) || 0) + f.sp * dt; if (s > 2.3) { steps.set(b.id, 0); const at = { x: f.x, y: f.y, z: f.z }; play('step', { at, g: b.team === m.team ? .35 : .95, blocked: hidden(at), reach: .8 }); } else steps.set(b.id, s); }
@@ -361,7 +366,7 @@ async function boot() {
   try {
     const fonts = Promise.race([Promise.all([document.fonts.load('800 40px Archivo', 'ABM'), document.fonts.load('700 20px "Noto Sans KR"', '가나')]), new Promise((r) => setTimeout(r, 2500))]).catch(() => {}); const T = await loadWorld((v) => bar(v * .85)); await fonts; await new Promise((r) => setTimeout(r, 30)); view = new View(cv, T, { mobile: PHONE, gfx: set.gfx });
   } catch (e) { console.error(e); $('loadT').textContent = e?.type === 'error' || /load/i.test(String(e?.message)) && !/webgl/i.test(String(e?.message)) ? '그림을 불러오지 못했어요. 새로고침해 주세요.' : '이 브라우저에서는 3D 화면(WebGL)을 켤 수 없어요. 크롬이나 엣지 최신 버전으로 열어 주세요.'; return; }
-  touch = wantTouch(); bar(1); pics.char = CHARS.map((_, i) => view.charPic(i)); view.r.setRenderTarget(null); bakeMini(); buildMenu(); show('menu'); $('load').remove(); last = performance.now(); requestAnimationFrame(frame); setTimeout(prep, 300);
+  touch = wantTouch(); bar(1); $('ios').hidden = !/iPhone/.test(navigator.userAgent) || !!navigator.standalone; pics.char = CHARS.map((_, i) => view.charPic(i)); view.r.setRenderTarget(null); bakeMini(); buildMenu(); show('menu'); $('load').remove(); last = performance.now(); requestAnimationFrame(frame); setTimeout(prep, 300);
   // 그래픽카드를 쓰지 못하는 브라우저면 알려 줌
   try { const g = view.r.getContext(), x = g.getExtension('WEBGL_debug_renderer_info'), n = x ? String(g.getParameter(x.UNMASKED_RENDERER_WEBGL)) : ''; if (/swiftshader|llvmpipe|basic render|software/i.test(n)) $('slowgpu').hidden = false; } catch { /* 정보가 막힌 브라우저 */ }
   if (net.mode() === 'peer') { const c = new URLSearchParams(location.search).get('code'); if (c) $('joinCode').value = c; }
